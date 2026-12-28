@@ -8,13 +8,18 @@ from datetime import datetime
 
 from .model import (
     Alert,
+    AutomaticControlChanged,
     Config,
+    ExtendPressed,
+    FanChanged,
     FanOff,
     FanOn,
     HumiditySample,
     PauseChanged,
     ReferenceSample,
+    RunPressed,
     Status,
+    StopPressed,
     Tick,
     Tuning,
 )
@@ -23,6 +28,7 @@ from .rate import RateWindow
 FAST_RISE_FOR = 60  # seconds
 HARD_LIMIT_FOR = 120  # seconds
 ABOVE_REFERENCE_FOR = 120  # seconds
+EXTEND_BY = 15 * 60  # seconds
 SHOWER_ENDED_DROP = 2.0  # % below the peak
 NOT_RISING = 0.2  # %/min
 
@@ -61,6 +67,14 @@ class Run:
     settled_since: float | None = None
     shower_run: bool = True  # False for a humid run until its peak climbs by the rise to shower
     alert_sent_at: float | None = None
+    manual: bool = False
+    # Extend: seconds added to each limit by +15 presses.
+    extra_manual: float = 0
+    extra_give_up: float = 0
+    extra_no_shower: float = 0
+    extra_alert: float = 0
+    extra_after_alert: float = 0
+    extra_cap: float = 0
 
 
 @dataclass
@@ -75,6 +89,7 @@ class State:
     above_reference: StartClock = field(default_factory=StartClock)
     run: Run | None = None
     last_decision: str | None = None
+    automatic: bool = True  # Automatic control; off is hands off
 
 
 def initial_state() -> State:
@@ -99,10 +114,29 @@ def step(
             s.paused_by.remove(event.entity_id)
     elif isinstance(event, Tick):
         s.window.tick(t)
+    elif isinstance(event, AutomaticControlChanged):
+        _automatic_control(s, t, event)
+    elif isinstance(event, StopPressed):
+        _end(s, "Off: stopped", actions)
+    elif not s.automatic:
+        pass  # hands off: fan changes, Run and Extend do nothing
+    elif isinstance(event, FanChanged) and not event.by_helper:
+        if event.on and s.run is None:
+            _start_manual(s, t, "On: turned on by hand", actions, fan_on=False)
+        elif not event.on and s.run is not None:
+            s.run = None
+            s.last_decision = "Off: turned off by hand"
+    elif isinstance(event, RunPressed):
+        if s.run is None:
+            _start_manual(s, t, "On: Run pressed", actions, fan_on=True)
+    elif isinstance(event, ExtendPressed):
+        if s.run is not None:
+            _extend(s.run, t, tuning)
+            s.last_decision = "Extended by 15 min"
 
     rate = s.window.rate()
     humidity = s.window.humidity
-    if humidity is not None:
+    if humidity is not None and s.automatic:
         _decide(s, t, humidity, rate, tuning, config, actions)
 
     return s, actions, _status(s, now, rate, tuning, config)
@@ -143,6 +177,10 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         return
 
     run = s.run
+    if run.manual:
+        _decide_manual(s, t, humidity, rate, reference, tuning, config, actions)
+        return
+
     if humidity >= run.peak_humidity:
         run.peak_humidity = humidity
         run.shower_ended_at = None
@@ -216,23 +254,56 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
     # Quiet ends for a run with no shower; like the blueprint, not held back by
     # the minimum run time.
     if not run.shower_run:
-        elapsed = t - run.started_at
-        if (
-            elapsed >= tuning.give_up_after * 60
-            and run.start_humidity - humidity < tuning.must_drop_by
-        ):
+        if t >= _give_up_at(run, tuning) and run.start_humidity - humidity < tuning.must_drop_by:
             _end(
                 s,
                 f"Off: not helping, humidity down less than {_n(tuning.must_drop_by)}% "
                 f"after {_n(tuning.give_up_after)} min",
                 actions,
             )
-        elif elapsed >= tuning.alert_after_shower * 60:
+        elif t >= _no_shower_ends_at(run, tuning):
             _end(
                 s,
                 f"Off: no shower and not clear after {_n(tuning.alert_after_shower)} min",
                 actions,
             )
+
+
+def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> None:
+    """A manual run only ends when its time is up: off in a dry room, converted in a humid one."""
+    run = s.run
+    if t < _manual_ends_at(run, tuning):
+        return
+    up = "Manual run time up"
+    if rate is not None and rate > tuning.fast_rise_rate:
+        _convert(s, t, humidity, "fast_rise", f"{up}, humidity rising {rate:.1f} %/min")
+    elif humidity > tuning.hard_limit:
+        _convert(
+            s, t, humidity, "hard_limit",
+            f"{up}, humidity {_n(humidity)}% is above the {_n(tuning.hard_limit)}% limit",
+        )
+    elif reference is not None and humidity - reference > tuning.above_reference_to_start:
+        _convert(
+            s, t, humidity, "above_reference",
+            f"{up}, humidity {_n(humidity)}% is {_n(humidity - reference)}% above "
+            f"{config.reference_name}",
+            shower_run=False,
+        )
+    else:
+        _end(s, f"Off: manual run time of {_n(tuning.manual_run_time)} min is up", actions)
+
+
+def _convert(s, t, humidity, reason, decision, shower_run=True) -> None:
+    """End the manual run and begin a new one in its place; the fan stays on."""
+    s.run = Run(
+        reason=reason,
+        started_at=t,
+        fan_on_at=s.run.fan_on_at,
+        start_humidity=humidity,
+        peak_humidity=humidity,
+        shower_run=shower_run,
+    )
+    s.last_decision = decision
 
 
 def _start(s, t, humidity, reason, decision, actions, shower_run=True) -> None:
@@ -246,6 +317,40 @@ def _start(s, t, humidity, reason, decision, actions, shower_run=True) -> None:
     )
     s.last_decision = decision
     actions.append(FanOn())
+
+
+def _automatic_control(s, t, event) -> None:
+    """Off: hands off, leaving the fan as it is. On: pick up from the room as it is."""
+    if event.on == s.automatic:
+        return
+    s.automatic = event.on
+    s.run = None
+    if not event.on:
+        s.last_decision = "Hands off: automatic control turned off"
+        return
+    # Start conditions are judged afresh from here, like triggers set up now.
+    s.fast_rise, s.hard_limit, s.above_reference = StartClock(), StartClock(), StartClock()
+    if event.fan_on:
+        _start_manual(s, t, "Automatic control on with the fan on", [], fan_on=False)
+    else:
+        s.last_decision = "Automatic control on"
+
+
+def _start_manual(s, t, decision, actions, fan_on) -> None:
+    """A manual run; `fan_on` says whether the helper must turn the fan on itself."""
+    humidity = s.window.humidity
+    s.run = Run(
+        reason="manual",
+        started_at=t,
+        fan_on_at=t,
+        start_humidity=humidity,
+        peak_humidity=humidity,
+        shower_run=False,
+        manual=True,
+    )
+    s.last_decision = decision
+    if fan_on:
+        actions.append(FanOn())
 
 
 def _alert(s, t, humidity, minutes_more, actions) -> None:
@@ -268,23 +373,53 @@ def _alert_due_at(run: Run, tuning: Tuning) -> float | None:
     """When a shower run goes not clearing; None if it can't (yet)."""
     if not run.shower_run or run.alert_sent_at is not None or run.shower_ended_at is None:
         return None
-    return run.shower_ended_at + tuning.alert_after_shower * 60
+    return run.shower_ended_at + tuning.alert_after_shower * 60 + run.extra_alert
+
+
+def _extend(run: Run, t: float, tuning: Tuning) -> None:
+    """Push back the limit that would next end or alert the run, plus the overall cap."""
+    if run.manual:
+        run.extra_manual += EXTEND_BY
+    elif run.alert_sent_at is not None:
+        run.extra_after_alert += EXTEND_BY
+    elif run.shower_run:
+        run.extra_alert += EXTEND_BY
+    elif t < _give_up_at(run, tuning):
+        run.extra_give_up += EXTEND_BY
+    else:  # past give up after: only the no-shower end can still end it quietly
+        run.extra_no_shower += EXTEND_BY
+    run.extra_cap += EXTEND_BY
+
+
+def _give_up_at(run: Run, tuning: Tuning) -> float:
+    return run.started_at + tuning.give_up_after * 60 + run.extra_give_up
+
+
+def _no_shower_ends_at(run: Run, tuning: Tuning) -> float:
+    return run.started_at + tuning.alert_after_shower * 60 + run.extra_no_shower
+
+
+def _manual_ends_at(run: Run, tuning: Tuning) -> float:
+    return run.started_at + tuning.manual_run_time * 60 + run.extra_manual
 
 
 def _cap_at(run: Run, tuning: Tuning) -> float:
     """The overall cap, counted from the fan on time."""
-    return run.fan_on_at + tuning.never_run_longer_than * 60
+    return run.fan_on_at + tuning.never_run_longer_than * 60 + run.extra_cap
 
 
 def _ends_by(run: Run, tuning: Tuning) -> float:
-    """The latest the run can end: the overall cap, or the end of the extra run time."""
+    """The latest the run can end: the overall cap, or the end of the extra run time
+    or the manual run time."""
+    if run.manual:
+        return min(_cap_at(run, tuning), _manual_ends_at(run, tuning))
     if run.alert_sent_at is None:
         return _cap_at(run, tuning)
     return min(_cap_at(run, tuning), _extra_time_ends_at(run, tuning))
 
 
 def _extra_time_ends_at(run: Run, tuning: Tuning) -> float:
-    return run.alert_sent_at + tuning.extra_run_time_after_alert * 60
+    return run.alert_sent_at + tuning.extra_run_time_after_alert * 60 + run.extra_after_alert
 
 
 def _end(s, decision, actions) -> None:
@@ -317,6 +452,7 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
     attributes = {
         "reason": run.reason if run else None,
         "started_at": at(run.started_at) if run else None,
+        "fan_on_at": at(run.fan_on_at) if run else None,
         "shower_ended_at": at(run.shower_ended_at) if run else None,
         "alert_due_at": at(_alert_due_at(run, tuning)) if run else None,
         "ends_by": at(_ends_by(run, tuning)) if run else None,
@@ -330,8 +466,12 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
         "last_decision": s.last_decision,
         "updated_at": now,
     }
-    if run is None:
+    if not s.automatic:
+        value = "hands_off"
+    elif run is None:
         value = "idle"
+    elif run.manual:
+        value = "manual"
     elif run.alert_sent_at is not None:
         value = "not_clearing"
     else:

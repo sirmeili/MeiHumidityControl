@@ -10,10 +10,17 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from custom_components.meihumiditycontrol.core import (
+    AutomaticControlChanged,
     Config,
+    ExtendPressed,
+    FanChanged,
+    FanOff,
+    FanOn,
     HumiditySample,
     PauseChanged,
     ReferenceSample,
+    RunPressed,
+    StopPressed,
     Tick,
     Tuning,
     initial_state,
@@ -34,6 +41,7 @@ class Bathroom:
         self.log: list[tuple[float, object]] = []  # (minutes since T0, action)
         self.statuses: list[tuple[float, object]] = []
         self._last_humidity: float | None = None
+        self.fan_on = False  # the fan as the room sees it: the helper's actions and hands
 
     # -- inputs ---------------------------------------------------------------
 
@@ -43,6 +51,10 @@ class Bathroom:
         )
         for action in actions:
             self.log.append((self.minutes, action))
+            if isinstance(action, FanOn):
+                self.fan_on = True
+            elif isinstance(action, FanOff):
+                self.fan_on = False
         self.statuses.append((self.minutes, self.status))
         return actions
 
@@ -55,6 +67,32 @@ class Bathroom:
 
     def pause(self, entity_id: str, on: bool) -> list:
         return self.send(PauseChanged(entity_id, on))
+
+    def fan_turned_on(self) -> list:
+        """Someone else turned the fan on: wall switch, dashboard, voice."""
+        self.fan_on = True
+        return self.send(FanChanged(on=True, by_helper=False))
+
+    def fan_turned_off(self) -> list:
+        """Someone else turned the fan off."""
+        self.fan_on = False
+        return self.send(FanChanged(on=False, by_helper=False))
+
+    def fan_echo(self) -> list:
+        """The fan reporting the state the helper just switched it to."""
+        return self.send(FanChanged(on=self.fan_on, by_helper=True))
+
+    def press_run(self) -> list:
+        return self.send(RunPressed())
+
+    def press_extend(self) -> list:
+        return self.send(ExtendPressed())
+
+    def press_stop(self) -> list:
+        return self.send(StopPressed())
+
+    def automatic_control(self, on: bool) -> list:
+        return self.send(AutomaticControlChanged(on=on, fan_on=self.fan_on))
 
     def tick(self) -> list:
         return self.send(Tick())
