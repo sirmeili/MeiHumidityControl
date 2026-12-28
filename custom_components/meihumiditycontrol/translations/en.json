@@ -1,0 +1,38 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Humidity control",
+        "description": "Runs one bathroom's vent fan from its humidity.",
+        "data": {
+          "name": "Name",
+          "humidity_sensor": "Humidity sensor",
+          "fan": "Fan"
+        },
+        "data_description": {
+          "name": "The bathroom, e.g. Master Bath. The device and its entities are named after it.",
+          "humidity_sensor": "The bathroom's humidity sensor.",
+          "fan": "The vent fan: a fan or a switch."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "idle": "Idle",
+          "manual": "Manual",
+          "shower": "Shower",
+          "humid": "Humid",
+          "not_clearing": "Not clearing",
+          "hands_off": "Hands off"
+        }
+      },
+      "rate": {
+        "name": "Humidity rate"
+      }
+    }
+  }
+}

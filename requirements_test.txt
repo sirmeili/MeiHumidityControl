@@ -1,1 +1,4 @@
-pytest
+# Home Assistant 2026.12 and its test fixtures (seam 2). pytest-homeassistant is
+# the successor of pytest-homeassistant-custom-component, which stopped at 2026.10.
+# The bluetooth extra pins habluetooth to the version the fixtures patch.
+pytest-homeassistant[bluetooth]==2026.12.3
