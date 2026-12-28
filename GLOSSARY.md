@@ -1,0 +1,89 @@
+# meiHumidityControl
+
+Runs one bathroom's vent fan from its humidity: starts it when a shower or a humid spell begins, and stops it when the room is clear.
+
+## Runs
+
+**Run**:
+One stretch of the fan being managed, from the moment a start rule fires to the moment an end rule fires. A run has exactly one kind at a time.
+_Avoid_: Cycle, session
+
+**Shower run**:
+A run caused by a shower: a fast rise, the hard limit, or a humid run whose peak climbed by the rise to shower. Only shower runs send alerts.
+
+**Humid run**:
+A run started because the bathroom is above the reference and rising, with no sign of a shower yet.
+
+**Manual run**:
+A run started by a person turning the fan on (wall switch, dashboard, voice, the Run button). The helper's own turn-on never starts one.
+
+**Conversion**:
+When a manual run's time is up and the room is humid, it ends and a new humid or shower run begins in its place, with a fresh start, start humidity and peak.
+
+**Fan on time**:
+When the fan came on for the current stretch, which can span a manual run and the run it converted into. The overall cap counts from here.
+
+**Start humidity**:
+The bathroom's humidity when the current run started.
+
+**Peak**:
+The highest bathroom humidity seen during the current run.
+
+**Shower ended**:
+The first moment in a run that humidity is 2% below the peak. A new peak clears it, since that means a second shower.
+
+## Rules
+
+**Fast rise**:
+Humidity climbing faster than the fast-rise rate for a minute: the clearest sign of a shower.
+
+**Hard limit**:
+A humidity above which the fan always runs, reference or not.
+
+**Rise to shower**:
+How far a humid run's peak must climb above its start humidity before it counts as a shower run.
+_Avoid_: Drop from peak (that is a different setting)
+
+**Drop from peak**:
+How far below the peak the room must fall before it can count as settled.
+
+**Settled**:
+Humidity has fallen at least the drop from peak, has stopped falling and isn't rising, and has stayed that way for the "settled for" time.
+
+**Back to the reference**:
+The bathroom is within "above reference to stop" of the reference room and no longer rising.
+
+**Not helping**:
+A run that isn't a shower run, where humidity has barely dropped after the give-up time. It ends quietly.
+
+**Not clearing**:
+A shower run still not clear a set time after the shower ended. The alert is sent and the fan gets extra time.
+
+**Overall cap**:
+The longest the fan may stay on, counted from the fan on time.
+_Avoid_: Max runtime, timeout
+
+**Extend**:
+Pushing back whichever limit would next end or alert the current run, together with the overall cap.
+
+## Reference
+
+**Reference**:
+A nearby room's humidity sensor that showers don't affect, used to judge what "normal" is today.
+_Avoid_: Baseline, bedroom sensor
+
+**Pause entity**:
+A device (e.g. a window fan) whose being on makes the reference meaningless.
+
+**Reference paused**:
+While any pause entity is on: the reference is ignored for starting and stopping runs. "Pause" only ever refers to the reference.
+_Avoid_: Paused (on its own), helper paused
+
+## Control
+
+**Automatic control**:
+Whether the helper manages the fan at all. Off means hands off.
+
+**Hands off**:
+Automatic control is off: the helper runs nothing, switches nothing and tracks no runs, and says so.
+_Avoid_: Paused, shadow mode, disabled
