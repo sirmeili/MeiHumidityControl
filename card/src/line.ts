@@ -42,17 +42,18 @@ export function renderLine(names: CardNames, view: StatusView): TemplateResult {
   `;
 }
 
+// One grid row is 56px, 54px inside the card's border: a 36px icon or the two
+// text lines (20px + 16px), with 9px above and below (#29).
 export const lineStyles = css`
   .line {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 10px 12px;
-    min-height: 40px;
+    padding: 9px 12px;
   }
   .icon {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
     flex: none;
     border-radius: 50%;
     background: var(--mhc-soft);
@@ -65,7 +66,6 @@ export const lineStyles = css`
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
   }
   .name {
     font-size: 14px;

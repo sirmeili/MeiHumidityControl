@@ -134,3 +134,56 @@ export async function mountEditor(page: Page, config: Record<string, unknown>, h
   await form.waitFor({ state: "attached" });
   return form;
 }
+
+/** The height Home Assistant's sections view gives a card `rows` rows tall: 56px
+ * a row and 8px between rows. */
+export function cellHeight(rows: number) {
+  return rows * 64 - 8;
+}
+
+/** Loads the bundle in a standards-mode page (in quirks mode, percentage heights
+ * resolve against any ancestor with a height, and hide the card not filling its
+ * cell) and mounts the card the way HA's sections view does: in a cell of fixed
+ * height holding the unstyled, inline `hui-card`, which holds a `height: 100%`
+ * skeleton overlay, which holds the card. `ha-card` is a stand-in with HA's
+ * block display and 1px border. Returns the card. */
+export async function mountCardInGridCell(
+  page: Page,
+  config: Record<string, unknown>,
+  hass: HassData,
+  rows: number,
+) {
+  await page.setContent("<!DOCTYPE html><html><body style='margin:0'></body></html>");
+  await page.evaluate(() => {
+    customElements.define(
+      "ha-card",
+      class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" }).innerHTML =
+            "<style>:host{display:block;box-sizing:border-box;border:1px solid}</style><slot></slot>";
+        }
+      },
+    );
+  });
+  await loadBundle(page);
+  await page.evaluate(
+    ({ config, hass, height }) => {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.style.cssText = `height:${height}px;width:300px`;
+      const huiCard = document.createElement("hui-card");
+      const overlay = document.createElement("ha-skeleton-overlay");
+      overlay.style.height = "100%";
+      const card = document.createElement("mei-humidity-control-card") as any;
+      card.setConfig(config);
+      card.hass = { ...hass, callService: async () => undefined, callWS: async () => ({}) };
+      overlay.append(card);
+      huiCard.append(overlay);
+      cell.append(huiCard);
+      document.body.append(cell);
+    },
+    { config, hass, height: cellHeight(rows) },
+  );
+  return page.locator("mei-humidity-control-card");
+}
