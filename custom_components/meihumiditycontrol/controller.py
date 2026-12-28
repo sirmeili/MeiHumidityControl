@@ -159,6 +159,20 @@ class Controller:
     def _tick(self, _now) -> None:
         self._step(Tick())
 
+    @property
+    def hands_off(self) -> bool:
+        """Automatic control is off (the core keeps it, saved across restarts)."""
+        return self.status is not None and self.status.value == "hands_off"
+
+    @property
+    def fan_on(self) -> bool | None:
+        """The fan is on / off, or None while it is unavailable."""
+        return _on_off(self.hass.states.get(self.fan))
+
+    def send(self, event) -> None:
+        """Run an input event from an entity (a button or the switch) through the core."""
+        self._step(event)
+
     # -- the step ----------------------------------------------------------------
 
     def _step(self, event) -> None:
