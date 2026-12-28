@@ -51,3 +51,20 @@ async def test_the_state_is_saved_as_it_changes_not_only_on_unload(
     )
     assert status.value == "shower"
     assert status.attributes["started_at"] == hass.states.get(STATUS).attributes["started_at"]
+
+
+async def test_an_idle_helper_does_not_save_on_every_tick(
+    hass: HomeAssistant, clock: Clock, hass_storage: dict[str, Any]
+) -> None:
+    set_humidity(hass, 55)
+    hass.states.async_set("fan.bath_fan", "off")
+    entry = await add_helper(hass)
+    await clock.advance(5)  # the rate is known by now
+    key = f"{DOMAIN}.{entry.entry_id}"
+    assert key in hass_storage
+    del hass_storage[key]
+
+    await clock.advance(10)  # idle, the humidity steady
+
+    assert hass.states.get(STATUS).state == "idle"
+    assert key not in hass_storage

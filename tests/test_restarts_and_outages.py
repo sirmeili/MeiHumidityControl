@@ -4,7 +4,7 @@ A restart saves the state as the controller would store it (JSON), then continue
 from it in a fresh step.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -13,8 +13,11 @@ from custom_components.meihumiditycontrol.core import (
     Config,
     FanOff,
     FanOn,
+    Started,
     Tuning,
     TuningChanged,
+    load_state,
+    step,
 )
 
 from driver import Bathroom, ramp
@@ -340,6 +343,74 @@ def test_a_manual_run_ends_at_the_overall_cap_while_the_humidity_sensor_is_gone(
 
     assert room.times_of(FanOff) == [pytest.approx(started + 180, abs=0.5)]
     assert alerts(room) == []
+
+
+# A shower run saved by version 2 (the rate window saved with it): the shower ended,
+# Extend pressed once.
+SAVED_BY_VERSION_2 = {
+    "version": 2,
+    "state": {
+        "window": {
+            "humidity": 82,
+            "held": None,
+            "segments": [[1797589320.0, 1797589350.0, 2.0], [1797589350.0, 1797589500.0, -1.2]],
+            "last_reading": [1797589500.0, 82],
+            "derivative": -0.39999999999999997,
+            "recalc_at": 1797589680.0,
+            "first_at": 1797588000.0,
+            "samples": 81,
+            "now": 1797589620.0,
+        },
+        "reference": None,
+        "paused_by": [],
+        "fast_rise": {"since": None, "fired": False},
+        "hard_limit": {"since": 1797589230.0, "fired": True},
+        "above_reference": {"since": None, "fired": False},
+        "run": {
+            "reason": "fast_rise",
+            "started_at": 1797588810.0,
+            "fan_on_at": 1797588810.0,
+            "start_humidity": 67.0,
+            "peak_humidity": 85.0,
+            "shower_ended_at": 1797589500.0,
+            "settled_since": None,
+            "shower_run": True,
+            "alert_sent_at": None,
+            "manual": False,
+            "extra_manual": 0,
+            "extra_give_up": 0,
+            "extra_no_shower": 0,
+            "extra_alert": 900,
+            "extra_after_alert": 0,
+            "extra_cap": 900,
+            "run_id": 1,
+        },
+        "last_decision": "Extended by 15 min",
+        "automatic": True,
+        "started_at": None,
+        "fan_available": True,
+        "owed": None,
+        "runs": 1,
+        "fan_on": None,
+    },
+}
+
+
+def test_a_run_saved_by_the_previous_version_resumes():
+    now = datetime(2026, 12, 18, 10, 30, tzinfo=timezone.utc)
+
+    _, actions, status = step(
+        load_state(SAVED_BY_VERSION_2), Started(fan_on=True), now, Tuning(), Config()
+    )
+
+    assert actions == []
+    assert status.value == "shower"
+    assert status.attributes["reason"] == "fast_rise"
+    assert status.attributes["started_at"] == datetime(2026, 12, 18, 10, 13, 30, tzinfo=timezone.utc)
+    assert status.attributes["peak_humidity"] == 85
+    # Extend's 15 min are kept on the alert clock and the overall cap.
+    assert status.attributes["alert_due_at"] == datetime(2026, 12, 18, 11, 25, tzinfo=timezone.utc)
+    assert status.attributes["ends_by"] == datetime(2026, 12, 18, 13, 28, 30, tzinfo=timezone.utc)
 
 
 # -- tuning changes ---------------------------------------------------------------

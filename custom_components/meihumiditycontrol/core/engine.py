@@ -118,7 +118,10 @@ class State:
     fan_on: bool | None = None  # as the fan last reported; None while unavailable or unknown
 
 
-STATE_VERSION = 2  # 2: the rate window holds the Derivative helper's state
+# 3: no rate window (it starts afresh at every Started); a run has one kind and its
+#    Extend offsets in one place; run ids are start times.
+STATE_VERSION = 3
+NOT_SAVED = ("window",)  # rebuilt at every Started, so saving it would only cost writes
 
 
 def initial_state() -> State:
@@ -126,17 +129,25 @@ def initial_state() -> State:
 
 
 def dump_state(state: State) -> dict[str, Any]:
-    """The state as plain JSON values, for the controller to store."""
-    return {"version": STATE_VERSION, "state": dataclasses.asdict(state)}
+    """The state as plain JSON values, for the controller to store. It changes only
+    when something worth keeping does, not on every tick."""
+    saved = dataclasses.asdict(state)
+    for name in NOT_SAVED:
+        del saved[name]
+    return {"version": STATE_VERSION, "state": saved}
 
 
 def load_state(data: dict[str, Any] | None) -> State:
     """The state from what `dump_state` returned; nothing saved (None) or a saved state
-    from another version gives the initial state."""
-    if not data or data.get("version") != STATE_VERSION:
+    from an unknown version gives the initial state. A state saved by version 2 is
+    carried over."""
+    if not data or data.get("version") not in (2, STATE_VERSION):
         return initial_state()
     saved = dict(data["state"])
-    saved["window"] = RateWindow(**saved["window"])
+    if data["version"] == 2:
+        saved = _from_version_2(saved)
+    for name in NOT_SAVED:
+        saved.pop(name, None)
     for clock in ("fast_rise", "hard_limit", "above_reference"):
         saved[clock] = StartClock(**saved[clock])
     if saved["run"] is not None:
@@ -145,6 +156,23 @@ def load_state(data: dict[str, Any] | None) -> State:
         run["extra"] = Extensions(**run["extra"])
         saved["run"] = Run(**run)
     return State(**saved)
+
+
+def _from_version_2(saved: dict[str, Any]) -> dict[str, Any]:
+    """Version 2 spread a run's kind over `manual` and `shower_run`, kept its Extend
+    offsets as `extra_*` fields and counted runs in `runs`."""
+    saved["last_run_id"] = saved.pop("runs", 0)
+    if saved["run"] is not None:
+        run = dict(saved["run"])
+        manual, shower_run = run.pop("manual", False), run.pop("shower_run", True)
+        run["kind"] = (
+            RunKind.MANUAL if manual else RunKind.SHOWER if shower_run else RunKind.HUMID
+        )
+        run["extra"] = {
+            f.name: run.pop(f"extra_{f.name}", 0) for f in dataclasses.fields(Extensions)
+        }
+        saved["run"] = run
+    return saved
 
 
 def step(
