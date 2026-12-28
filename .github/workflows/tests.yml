@@ -34,7 +34,9 @@ jobs:
           cache-dependency-path: card/package-lock.json
       - run: npm ci
       - run: npm run check
-      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      # Builds the card, then runs the browser tests against the built bundle.
+      - run: npm test
       - name: Built card matches its source
         run: git diff --exit-code -- ../custom_components/meihumiditycontrol/frontend/
 

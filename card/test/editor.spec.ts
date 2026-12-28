@@ -1,0 +1,32 @@
+// The card's visual editor, through a stand-in ha-form.
+
+import { expect, test } from "@playwright/test";
+
+import { cardConfig, helperHass, mountEditor } from "./harness";
+
+test("the editor asks for the device, then the layout", async ({ page }) => {
+  const form = await mountEditor(page, cardConfig({ layout: "gauge" }), helperHass());
+  const fields = await form.evaluate((el: any) =>
+    el.schema.map((s: { name: string }) => [s.name, el.computeLabel(s)]),
+  );
+  expect(fields).toEqual([
+    ["device", "Humidity control device"],
+    ["layout", "Layout"],
+  ]);
+});
+
+test("changing a value in the editor sends the new config", async ({ page }) => {
+  const form = await mountEditor(page, cardConfig({ layout: "gauge" }), helperHass());
+  const config = await form.evaluate((el: any) => {
+    const sent = new Promise((resolve) =>
+      el.getRootNode().host.addEventListener("config-changed", (e: CustomEvent) =>
+        resolve(e.detail.config),
+      ),
+    );
+    el.dispatchEvent(
+      new CustomEvent("value-changed", { detail: { value: { ...el.data, layout: "graph" } } }),
+    );
+    return sent;
+  });
+  expect(config).toEqual(cardConfig({ layout: "graph" }));
+});
