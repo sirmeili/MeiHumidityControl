@@ -9,14 +9,16 @@
           "humidity_sensor": "Humidity sensor",
           "fan": "Fan",
           "reference": "Reference sensor",
-          "pause_entities": "Pause entities"
+          "pause_entities": "Pause entities",
+          "alert_targets": "Alert targets"
         },
         "data_description": {
           "name": "The bathroom, e.g. Master Bath. The device and its entities are named after it.",
           "humidity_sensor": "The bathroom's humidity sensor.",
           "fan": "The vent fan: a fan or a switch.",
           "reference": "Optional: a nearby room's humidity sensor that showers don't affect, used to judge what normal is today.",
-          "pause_entities": "Optional: switches, fans, binary sensors or input booleans (e.g. a window fan or window sensors). While any is on, the reference is ignored."
+          "pause_entities": "Optional: switches, fans, binary sensors or input booleans (e.g. a window fan or window sensors). While any is on, the reference is ignored.",
+          "alert_targets": "Optional: notify entities and mobile app devices that get the not-clearing alert. Only mobile app targets get the Turn off and Keep going buttons; the others get the text only. The meihumiditycontrol_alert event fires either way."
         }
       }
     },
@@ -34,13 +36,15 @@
           "humidity_sensor": "Humidity sensor",
           "fan": "Fan",
           "reference": "Reference sensor",
-          "pause_entities": "Pause entities"
+          "pause_entities": "Pause entities",
+          "alert_targets": "Alert targets"
         },
         "data_description": {
           "humidity_sensor": "The bathroom's humidity sensor.",
           "fan": "The vent fan: a fan or a switch.",
           "reference": "Optional: a nearby room's humidity sensor that showers don't affect, used to judge what normal is today.",
-          "pause_entities": "Optional: switches, fans, binary sensors or input booleans (e.g. a window fan or window sensors). While any is on, the reference is ignored."
+          "pause_entities": "Optional: switches, fans, binary sensors or input booleans (e.g. a window fan or window sensors). While any is on, the reference is ignored.",
+          "alert_targets": "Optional: notify entities and mobile app devices that get the not-clearing alert. Only mobile app targets get the Turn off and Keep going buttons; the others get the text only. The meihumiditycontrol_alert event fires either way."
         }
       }
     },

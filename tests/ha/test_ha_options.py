@@ -283,3 +283,87 @@ async def test_configure_refuses_what_the_setup_form_refuses(hass: HomeAssistant
         result["flow_id"], {"humidity_sensor": HUMIDITY, "fan": "fan.guest_fan"}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+# -- alert targets ------------------------------------------------------------------
+
+PHONE = "notify.mobile_app_pixel"
+CHAT = "notify.family_chat"  # a notify entity
+
+
+def target_choices(result) -> list[str]:
+    return [option["value"] for option in fields(result)["alert_targets"].config["options"]]
+
+
+async def test_the_setup_form_offers_notify_entities_and_mobile_app_services_as_targets(
+    hass: HomeAssistant, clock: Clock
+) -> None:
+    phone = async_mock_service(hass, "notify", "mobile_app_pixel")
+    async_mock_service(hass, "notify", "persistent_notification")  # not a mobile app
+    hass.states.async_set(CHAT, "unknown")
+    set_humidity(hass, 55)
+    hass.states.async_set("fan.bath_fan", "off")
+
+    result = await start_setup(hass)
+    assert set(target_choices(result)) == {PHONE, CHAT}
+    assert fields(result)["alert_targets"].config["multiple"] is True
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "name": "Master Bath",
+            "humidity_sensor": HUMIDITY,
+            "fan": "fan.bath_fan",
+            "alert_targets": [PHONE],
+        },
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    turn_on = async_mock_service(hass, "fan", "turn_on")
+    async_mock_service(hass, "fan", "turn_off")
+    set_humidity(hass, 85)
+    await clock.advance(5)
+    hass.states.async_set("fan.bath_fan", "on", context=turn_on[0].context)
+    set_humidity(hass, 82)
+    await clock.advance(46)
+
+    assert hass.states.get(STATUS).state == "not_clearing"
+    [call] = phone
+    assert call.data["message"].startswith("Master Bath fan: still 82%")
+
+
+async def test_configure_changes_the_alert_targets(hass: HomeAssistant, clock: Clock) -> None:
+    phone = async_mock_service(hass, "notify", "mobile_app_pixel")
+    send_message = async_mock_service(hass, "notify", "send_message")
+    hass.states.async_set(CHAT, "unknown")
+    set_humidity(hass, 55)
+    hass.states.async_set("fan.bath_fan", "off")
+    entry = await add_helper(hass, alert_targets=[PHONE])
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert set(target_choices(result)) == {PHONE, CHAT}
+    assert suggested(result)["alert_targets"] == [PHONE]
+    await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"humidity_sensor": HUMIDITY, "fan": "fan.bath_fan", "alert_targets": [CHAT]},
+    )
+    await hass.async_block_till_done()
+    turn_on = async_mock_service(hass, "fan", "turn_on")
+    async_mock_service(hass, "fan", "turn_off")
+    set_humidity(hass, 85)
+    await clock.advance(5)
+    hass.states.async_set("fan.bath_fan", "on", context=turn_on[0].context)
+    set_humidity(hass, 82)
+    await clock.advance(46)
+
+    assert phone == []
+    [call] = send_message
+    assert call.data["entity_id"] == CHAT
+
+    # Clearing the field in Configure leaves no targets.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"humidity_sensor": HUMIDITY, "fan": "fan.bath_fan"}
+    )
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert not suggested(result)["alert_targets"]
