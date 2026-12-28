@@ -5,7 +5,8 @@ import { css, html, nothing, type TemplateResult } from "lit";
 
 import type { LayoutContext } from "./controls";
 import { fanIcon } from "./line";
-import { PAUSED_NOTE, referencePausedByText, type CardNames, type StatusView } from "./status";
+import type { CardNames } from "./names";
+import { PAUSED_NOTE, referencePausedByText, type StatusView } from "./status";
 
 function num(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;

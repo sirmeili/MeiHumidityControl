@@ -5,7 +5,8 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 
 import type { HassHistoryState, HomeAssistant } from "./hass";
-import { minutes, PAUSED_NOTE, referencePausedByText, type CardNames, type StatusView } from "./status";
+import type { CardNames } from "./names";
+import { minutes, PAUSED_NOTE, referencePausedByText, type StatusView } from "./status";
 
 export const GRAPH_MINUTES = 60;
 const WINDOW_MS = GRAPH_MINUTES * 60 * 1000;
@@ -84,15 +85,13 @@ class MeiHumidityControlGraph extends LitElement {
   static properties = {
     hass: { attribute: false },
     view: { attribute: false },
-    name: {},
-    referenceName: {},
+    names: { attribute: false },
   };
 
   hass?: HomeAssistant;
   view?: StatusView;
-  name = "";
-  /** What the card calls the reference; unset with no reference sensor. */
-  referenceName?: string;
+  /** The card's title and what it calls the reference. */
+  names: CardNames = { title: "" };
 
   private _humidity = new Series();
   private _reference = new Series();
@@ -158,7 +157,6 @@ class MeiHumidityControlGraph extends LitElement {
     const humidity = view.greyedBecause === "humidity unavailable" ? undefined : (view.humidity ?? sensorNow);
     const stop = view.running ? attr<number>(view, "stop_target", "number") : undefined;
     const startedAt = view.running ? time(view.attributes.started_at) : undefined;
-    const referenceName = this.referenceName;
 
     // The humidity scale: everything drawn, padded, at least MIN_SPAN tall.
     const values = [
@@ -178,7 +176,7 @@ class MeiHumidityControlGraph extends LitElement {
     const y = (v: number) => (H - ((v - lo) / (hi - lo)) * H).toFixed(1);
 
     const runX = startedAt !== undefined ? Number(x(startedAt)) : undefined;
-    const subtitle = this._subtitle(view, referenceName, humidity);
+    const subtitle = this._subtitle(view, this.names.reference, humidity);
     // The paused note's tooltip says what is pausing the reference.
     const subtitleTitle =
       (!view.greyedBecause && referencePausedByText(view)) || subtitle;
@@ -190,7 +188,7 @@ class MeiHumidityControlGraph extends LitElement {
       <div class="graph" title=${attr<string>(view, "last_decision", "string") ?? ""}>
         <div class="head">
           <div class="who">
-            <div class="name">${this.name}</div>
+            <div class="name">${this.names.title}</div>
             <div class="state">${label}</div>
           </div>
           <div class="now">
@@ -202,7 +200,7 @@ class MeiHumidityControlGraph extends LitElement {
           viewBox="0 0 ${W} ${H}"
           preserveAspectRatio="none"
           role="img"
-          aria-label=${`${this.name} humidity over the last hour${humidity === undefined ? "" : `, now ${Math.round(humidity)} percent`}`}
+          aria-label=${`${this.names.title} humidity over the last hour${humidity === undefined ? "" : `, now ${Math.round(humidity)} percent`}`}
         >
           ${runX !== undefined
             ? svg`<rect class="run" x=${runX} y="0" width=${W - runX} height=${H}></rect>`
@@ -220,7 +218,7 @@ class MeiHumidityControlGraph extends LitElement {
         <div class="legend">
           <span>−${GRAPH_MINUTES} min</span>
           <span class="keys">
-            ${referenceName ? html`<span class="key-reference">— ${referenceName}</span>` : nothing}
+            ${this.names.reference ? html`<span class="key-reference">— ${this.names.reference}</span>` : nothing}
             ${stop !== undefined
               ? html`<span class="key-stop">- - stop at ${Math.round(stop)}%</span>`
               : nothing}
@@ -402,8 +400,7 @@ export function renderGraph(names: CardNames, view: StatusView, hass: HomeAssist
   return html`<mei-humidity-control-graph
     .hass=${hass}
     .view=${view}
-    .name=${names.title}
-    .referenceName=${names.reference}
+    .names=${names}
     ?greyed=${view.greyed}
   ></mei-humidity-control-graph>`;
 }

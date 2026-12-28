@@ -5,13 +5,11 @@ import { LitElement, html, nothing } from "lit";
 
 import type { HomeAssistant } from "./hass";
 import { DEFAULT_LAYOUT, LAYOUTS } from "./layouts";
+import type { CardNameSettings } from "./names";
 import { CARD_TYPE, DOMAIN } from "./status";
 
-interface EditorConfig {
+interface EditorConfig extends CardNameSettings {
   type: string;
-  device?: string;
-  name?: string;
-  reference_name?: string;
   layout?: string;
 }
 

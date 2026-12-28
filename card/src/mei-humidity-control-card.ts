@@ -10,18 +10,13 @@ import { gaugeStyles } from "./gauge";
 import type { HomeAssistant } from "./hass";
 import { DEFAULT_LAYOUT, LAYOUTS } from "./layouts";
 import { lineStyles } from "./line";
-import { CARD_TYPE, cardNames, findEntity, firstDevice, readStatus } from "./status";
+import { cardNames, type CardNameSettings } from "./names";
+import { CARD_TYPE, findEntity, firstDevice, readStatus } from "./status";
 import { statusColors } from "./styles";
 
-export interface CardConfig {
+export interface CardConfig extends CardNameSettings {
   type: string;
-  device?: string;
   layout?: string;
-  /** The card's title; empty or unset means the device's name. */
-  name?: string;
-  /** What the card calls the reference; empty or unset means the reference
-   * sensor's name. */
-  reference_name?: string;
 }
 
 const TICK_MS = 30 * 1000;
@@ -108,11 +103,7 @@ class MeiHumidityControlCard extends LitElement {
     this.setAttribute("status", view.value);
     this.toggleAttribute("greyed", view.greyed);
     const device = this._config.device!;
-    const names = cardNames(
-      this.hass,
-      { device, name: this._config.name, reference_name: this._config.reference_name },
-      view,
-    );
+    const names = cardNames(this.hass, this._config, view);
     const ctx = {
       hass: this.hass,
       controls: controlsFor(view, this.hass, device),
