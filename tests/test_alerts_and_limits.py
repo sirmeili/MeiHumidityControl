@@ -4,7 +4,14 @@ from datetime import timedelta
 
 import pytest
 
-from custom_components.meihumiditycontrol.core import Alert, FanOff, FanOn, Tuning
+from custom_components.meihumiditycontrol.core import (
+    Alert,
+    ExtendPressed,
+    FanOff,
+    FanOn,
+    StopPressed,
+    Tuning,
+)
 
 from driver import Bathroom, ramp
 
@@ -164,3 +171,75 @@ def test_status_shows_the_alert_clock_the_end_and_the_alert_state():
     assert attributes["alert_sent"] is True
     assert attributes["alert_due_at"] is None
     assert attributes["ends_by"] == alerted + timedelta(minutes=60)
+
+
+# -- replies to the alert -----------------------------------------------------
+
+
+def alerted_room():
+    """A shower run that has just sent its not-clearing alert."""
+    room = settled_room(Tuning(alert_after_shower=45))
+    shower_then_plateau(room)
+    room.play(46, 82)
+    [(_, alert)] = alerts(room)
+    return room, alert
+
+
+def test_turn_off_on_the_alert_stops_the_run_it_was_sent_for():
+    room, alert = alerted_room()
+
+    actions = room.send(StopPressed(run_id=alert.run_id))
+
+    assert actions == [FanOff()]
+    assert room.status.value == "idle"
+
+
+def test_keep_going_on_the_alert_extends_the_run_it_was_sent_for():
+    room, alert = alerted_room()
+    ends_by = room.status.attributes["ends_by"]
+
+    room.send(ExtendPressed(run_id=alert.run_id))
+
+    assert room.status.attributes["ends_by"] == ends_by + timedelta(minutes=15)
+
+
+def test_a_reply_after_its_run_ended_does_nothing():
+    room, alert = alerted_room()
+    room.press_stop()
+    room.fan_echo()
+    room.play(10, 60)
+    room.press_run()  # a new run, so the reply's run is not the current one
+    room.fan_echo()
+    log_before = list(room.log)
+
+    stop = room.send(StopPressed(run_id=alert.run_id))
+    extend = room.send(ExtendPressed(run_id=alert.run_id))
+
+    assert stop == [] and extend == []
+    assert room.log == log_before
+    assert room.status.value == "manual"
+    assert room.status.attributes["last_decision"] == "On: Run pressed"
+
+
+def test_a_reply_while_idle_does_nothing():
+    room, alert = alerted_room()
+    room.press_stop()
+
+    assert room.send(StopPressed(run_id=alert.run_id)) == []
+    assert room.status.value == "idle"
+
+
+def test_each_run_gets_its_own_identity_and_keeps_it_through_a_restart():
+    room, alert = alerted_room()
+    room.restart()
+
+    assert room.send(ExtendPressed(run_id=alert.run_id)) == []
+    assert room.status.attributes["last_decision"] == "Extended by 15 min"
+
+    room.press_stop()
+    room.fan_echo()
+    room.play(10, 60)
+    shower_then_plateau(room)
+    room.play(46, 82)
+    [_, (_, second)] = alerts(room)
+    assert second.run_id != alert.run_id
