@@ -1,0 +1,17 @@
+# Design sources
+
+meiHumidityControl's logo, as the SVG sources everything else is made from. None of them ship with the integration.
+
+| File | What it is |
+| --- | --- |
+| [`mark.svg`](mark.svg) | The mark: a drop outline in water blue, cut where two swooshes of moving air (in `currentColor`) cross it. Square. Rebuilt as geometry from the owner's design image ([#34](https://github.com/sirmeili/MeiHumidityControl/issues/34)). |
+| [`wordmark.svg`](wordmark.svg) | The mark followed by the name in Inter, outlined to paths: "mei" Light and "Humidity" ExtraBold in `currentColor`, "Control" Regular in the blue. |
+
+## Rules both files follow
+
+- **Colour:** the blue is `light-dark(#1F6FB2, #5AB0F0)`, deeper on light backgrounds and lighter on dark. Neutral parts are `currentColor`, so they follow the theme.
+- **The meilabs.dev Wordmark rules:** a close-fitting `viewBox`; no `<style>`, scripts, `on…` attributes, `<foreignObject>`, or links to anything but the file's own ids. That keeps the files safe to inline on a meilabs.dev project page. Check them with meilabs-dev's wordmark checker (`.claude/skills/project-page/helper/wordmark.ts`) after any change.
+
+## Changing the mark
+
+`wordmark.svg` holds its own copy of the mark, scaled to 80 units high, because the rules above don't allow it to link to `mark.svg`. Change the mark in both files the same way. Each file's ids are distinct (`mark-gap`, `wordmark-gap`), so both can sit inline on one page.
