@@ -1,10 +1,11 @@
 """The decision core: every behaviour rule and the rate, with no Home Assistant imports.
 
 One entry point: ``step(state, event, now, tuning, config)`` returns
-``(new_state, actions, status)``. Start from ``initial_state()``.
+``(new_state, actions, status)``. Start from ``load_state(saved)`` (``saved`` is
+what ``dump_state`` returned last time, or None), then send ``Started``.
 """
 
-from .engine import State, initial_state, step
+from .engine import State, dump_state, initial_state, load_state, step
 from .model import (
     Alert,
     AutomaticControlChanged,
@@ -17,10 +18,12 @@ from .model import (
     PauseChanged,
     ReferenceSample,
     RunPressed,
+    Started,
     Status,
     StopPressed,
     Tick,
     Tuning,
+    TuningChanged,
 )
 
 __all__ = [
@@ -35,11 +38,15 @@ __all__ = [
     "PauseChanged",
     "ReferenceSample",
     "RunPressed",
+    "Started",
     "State",
     "Status",
     "StopPressed",
     "Tick",
     "Tuning",
+    "TuningChanged",
+    "dump_state",
     "initial_state",
+    "load_state",
     "step",
 ]

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from .model import (
     Alert,
@@ -18,6 +20,7 @@ from .model import (
     PauseChanged,
     ReferenceSample,
     RunPressed,
+    Started,
     Status,
     StopPressed,
     Tick,
@@ -31,6 +34,7 @@ ABOVE_REFERENCE_FOR = 120  # seconds
 EXTEND_BY = 15 * 60  # seconds
 SHOWER_ENDED_DROP = 2.0  # % below the peak
 NOT_RISING = 0.2  # %/min
+START_UP_WAIT = 120  # seconds: wait this long after start-up for a humidity value
 
 
 @dataclass
@@ -90,10 +94,35 @@ class State:
     run: Run | None = None
     last_decision: str | None = None
     automatic: bool = True  # Automatic control; off is hands off
+    started_at: float | None = None  # start-up, while still waiting for a humidity value
+    fan_available: bool = True
+    owed: bool | None = None  # fan on (True) / off (False) due while the fan was unavailable
+
+
+STATE_VERSION = 1
 
 
 def initial_state() -> State:
     return State()
+
+
+def dump_state(state: State) -> dict[str, Any]:
+    """The state as plain JSON values, for the controller to store."""
+    return {"version": STATE_VERSION, "state": dataclasses.asdict(state)}
+
+
+def load_state(data: dict[str, Any] | None) -> State:
+    """The state from what `dump_state` returned; nothing saved (None) or a saved state
+    from another version gives the initial state."""
+    if not data or data.get("version") != STATE_VERSION:
+        return initial_state()
+    saved = dict(data["state"])
+    saved["window"] = RateWindow(**saved["window"])
+    for clock in ("fast_rise", "hard_limit", "above_reference"):
+        saved[clock] = StartClock(**saved[clock])
+    if saved["run"] is not None:
+        saved["run"] = Run(**saved["run"])
+    return State(**saved)
 
 
 def step(
@@ -103,8 +132,13 @@ def step(
     t = now.timestamp()
     actions: list = []
 
-    if isinstance(event, HumiditySample):
-        s.window.add_reading(t, event.value)
+    if isinstance(event, FanChanged) and (event.on is None or not s.fan_available):
+        _fan_availability(s, event, actions)
+    elif isinstance(event, HumiditySample):
+        if event.value is None:  # an outage: the rate starts afresh when it returns
+            s.window = RateWindow()
+        else:
+            s.window.add_reading(t, event.value)
     elif isinstance(event, ReferenceSample):
         s.reference = event.value
     elif isinstance(event, PauseChanged):
@@ -114,6 +148,8 @@ def step(
             s.paused_by.remove(event.entity_id)
     elif isinstance(event, Tick):
         s.window.tick(t)
+    elif isinstance(event, Started):
+        _started(s, t, event, actions)
     elif isinstance(event, AutomaticControlChanged):
         _automatic_control(s, t, event)
     elif isinstance(event, StopPressed):
@@ -136,8 +172,18 @@ def step(
 
     rate = s.window.rate()
     humidity = s.window.humidity
-    if humidity is not None and s.automatic:
+    if not s.automatic:
+        pass
+    elif humidity is not None:
+        s.started_at = None
         _decide(s, t, humidity, rate, tuning, config, actions)
+    elif s.started_at is None or t - s.started_at >= START_UP_WAIT:
+        _decide_without_humidity(s, t, tuning, actions)
+
+    if not s.fan_available:
+        for action in actions:
+            if isinstance(action, (FanOn, FanOff)):
+                s.owed = isinstance(action, FanOn)
 
     return s, actions, _status(s, now, rate, tuning, config)
 
@@ -229,11 +275,7 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
     if t >= _cap_at(run, tuning):
         if run.shower_run and run.alert_sent_at is None:
             _alert(s, t, humidity, 0, actions)
-        _end(
-            s,
-            f"Off: on for {_n(tuning.never_run_longer_than)} min, the longest allowed",
-            actions,
-        )
+        _end_at_cap(s, tuning, actions)
         return
 
     if run.alert_sent_at is not None and t >= _extra_time_ends_at(run, tuning):
@@ -269,9 +311,25 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
             )
 
 
+def _decide_without_humidity(s, t, tuning, actions) -> None:
+    """The humidity sensor has no value: start nothing; only time can end a run."""
+    run = s.run
+    if run is None:
+        return
+    if t >= _cap_at(run, tuning):
+        if run.shower_run and run.alert_sent_at is None:
+            _alert(s, t, None, 0, actions)
+        _end_at_cap(s, tuning, actions)
+    elif run.manual and t >= _manual_ends_at(run, tuning):
+        _end(s, f"Off: manual run time of {_n(tuning.manual_run_time)} min is up", actions)
+
+
 def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> None:
     """A manual run only ends when its time is up: off in a dry room, converted in a humid one."""
     run = s.run
+    if t >= _cap_at(run, tuning):
+        _end_at_cap(s, tuning, actions)
+        return
     if t < _manual_ends_at(run, tuning):
         return
     up = "Manual run time up"
@@ -326,6 +384,7 @@ def _automatic_control(s, t, event) -> None:
     s.automatic = event.on
     s.run = None
     if not event.on:
+        s.owed = None  # hands off switches nothing
         s.last_decision = "Hands off: automatic control turned off"
         return
     # Start conditions are judged afresh from here, like triggers set up now.
@@ -334,6 +393,38 @@ def _automatic_control(s, t, event) -> None:
         _start_manual(s, t, "Automatic control on with the fan on", [], fan_on=False)
     else:
         s.last_decision = "Automatic control on"
+
+
+def _fan_availability(s, event, actions) -> None:
+    """The fan went unavailable, or came back: send again what it missed."""
+    if event.on is None:
+        s.fan_available = False
+        return
+    s.fan_available = True
+    if s.owed is not None and s.owed != event.on and s.automatic:
+        actions.append(FanOn() if s.owed else FanOff())
+    s.owed = None
+
+
+def _started(s, t, event, actions) -> None:
+    """Continue from the saved state: a saved run resumes with the fan on; a fan
+    found on with no run is timed out as a manual run.
+
+    The rate starts afresh, and nothing is decided until the humidity sensor
+    reports or the start-up wait is over."""
+    s.window = RateWindow()
+    s.started_at = t
+    s.fan_available = event.fan_on is not None
+    s.owed = None
+    if not s.automatic:
+        return
+    if s.run is not None:
+        if event.fan_on is not True:
+            actions.append(FanOn())
+        return
+    if event.fan_on:
+        _start_manual(s, t, "On: found on at start-up", [], fan_on=False)
+        s.run.reason = "restart"
 
 
 def _start_manual(s, t, decision, actions, fan_on) -> None:
@@ -356,7 +447,10 @@ def _start_manual(s, t, decision, actions, fan_on) -> None:
 def _alert(s, t, humidity, minutes_more, actions) -> None:
     run = s.run
     run.alert_sent_at = t
-    if run.shower_ended_at is None:
+    if humidity is None:
+        since = None if run.shower_ended_at is None else (t - run.shower_ended_at) / 60
+        s.last_decision = "Not clearing: the humidity sensor is unavailable"
+    elif run.shower_ended_at is None:
         since = None
         s.last_decision = f"Not clearing: still {_n(humidity)}%, the shower never ended"
     else:
@@ -422,6 +516,10 @@ def _extra_time_ends_at(run: Run, tuning: Tuning) -> float:
     return run.alert_sent_at + tuning.extra_run_time_after_alert * 60 + run.extra_after_alert
 
 
+def _end_at_cap(s, tuning, actions) -> None:
+    _end(s, f"Off: on for {_n(tuning.never_run_longer_than)} min, the longest allowed", actions)
+
+
 def _end(s, decision, actions) -> None:
     s.run = None
     s.last_decision = decision
@@ -442,7 +540,7 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
     def at(ts):
         return None if ts is None else datetime.fromtimestamp(ts, tz=now.tzinfo)
 
-    if run is None:
+    if run is None or run.peak_humidity is None:
         stop_target = None
     elif reference is not None:
         stop_target = reference + tuning.above_reference_to_stop
@@ -461,6 +559,7 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
         "stop_target": stop_target,
         "reference_humidity": s.reference if config.has_reference else None,
         "reference_paused": bool(s.paused_by),
+        "humidity_available": s.window.humidity is not None,
         "alert_sent": run.alert_sent_at is not None if run else False,
         "shower_run": run.shower_run if run else False,
         "last_decision": s.last_decision,
