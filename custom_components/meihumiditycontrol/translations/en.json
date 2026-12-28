@@ -50,6 +50,22 @@
     }
   },
   "entity": {
+    "button": {
+      "run": {
+        "name": "Run"
+      },
+      "extend": {
+        "name": "Extend"
+      },
+      "stop": {
+        "name": "Stop"
+      }
+    },
+    "switch": {
+      "automatic_control": {
+        "name": "Automatic control"
+      }
+    },
     "sensor": {
       "status": {
         "name": "Status",

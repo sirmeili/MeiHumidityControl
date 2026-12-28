@@ -14,11 +14,13 @@ async def test_a_humid_room_turns_the_fan_on_and_a_clear_one_turns_it_off(
     hass: HomeAssistant, clock: Clock, fan: str
 ) -> None:
     domain = fan.split(".")[0]
-    turn_on = async_mock_service(hass, domain, "turn_on")
-    turn_off = async_mock_service(hass, domain, "turn_off")
     set_humidity(hass, 55)
     hass.states.async_set(fan, "off")
     await add_helper(hass, fan=fan)
+    # Mock after setup: the helper's own switch platform sets up Home Assistant's
+    # switch component, whose real services would replace earlier mocks.
+    turn_on = async_mock_service(hass, domain, "turn_on")
+    turn_off = async_mock_service(hass, domain, "turn_off")
 
     set_humidity(hass, 85)  # a shower: the 30-s tick sees the rise and the hard limit hold
     await clock.advance(5)

@@ -21,12 +21,14 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .alerts import async_send_alert, reply_event
 from .const import (
     CONF_FAN,
     CONF_HUMIDITY_SENSOR,
     CONF_PAUSE_ENTITIES,
     CONF_REFERENCE,
     DOMAIN,
+    EVENT_MOBILE_APP_ACTION,
     TICK_SECONDS,
     settings_of,
 )
@@ -162,6 +164,7 @@ class Controller:
             async_track_time_interval(
                 self.hass, self._tick, timedelta(seconds=TICK_SECONDS)
             ),
+            self.hass.bus.async_listen(EVENT_MOBILE_APP_ACTION, self._alert_reply),
         ]
         if self.reference is not None:
             self._unsubscribe.append(
@@ -218,8 +221,29 @@ class Controller:
         self._step(FanChanged(on=on, by_helper=by_helper))
 
     @callback
+    def _alert_reply(self, event: Event) -> None:
+        """Turn off / Keep going tapped on an alert; the core ignores a stale one."""
+        reply = reply_event(str(event.data.get("action", "")), self.entry.entry_id)
+        if reply is not None:
+            self._step(reply)
+
+    @callback
     def _tick(self, _now) -> None:
         self._step(Tick())
+
+    @property
+    def hands_off(self) -> bool:
+        """Automatic control is off (the core keeps it, saved across restarts)."""
+        return self.status is not None and self.status.value == "hands_off"
+
+    @property
+    def fan_on(self) -> bool | None:
+        """The fan is on / off, or None while it is unavailable."""
+        return _on_off(self.hass.states.get(self.fan))
+
+    def send(self, event) -> None:
+        """Run an input event from an entity (a button or the switch) through the core."""
+        self._step(event)
 
     # -- the step ----------------------------------------------------------------
 
@@ -232,8 +256,9 @@ class Controller:
             if isinstance(action, (FanOn, FanOff)):
                 self._switch_fan(isinstance(action, FanOn))
             elif isinstance(action, Alert):
-                # Notifications and the alert event come with #14.
-                _LOGGER.info("%s: alert %s", self.name, action)
+                self.hass.async_create_task(
+                    async_send_alert(self.hass, self.entry, self.name, action, self.tuning)
+                )
         for listener in list(self._listeners):
             listener()
 

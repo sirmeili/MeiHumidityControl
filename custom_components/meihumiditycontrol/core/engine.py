@@ -79,6 +79,7 @@ class Run:
     extra_alert: float = 0
     extra_after_alert: float = 0
     extra_cap: float = 0
+    run_id: int = 0  # the run's identity, for replies to its alert
 
 
 @dataclass
@@ -97,6 +98,7 @@ class State:
     started_at: float | None = None  # start-up, while still waiting for a humidity value
     fan_available: bool = True
     owed: bool | None = None  # fan on (True) / off (False) due while the fan was unavailable
+    runs: int = 0  # runs begun so far; numbers each run's run_id
 
 
 STATE_VERSION = 2  # 2: the rate window holds the Derivative helper's state
@@ -152,6 +154,8 @@ def step(
         _started(s, t, event, actions)
     elif isinstance(event, AutomaticControlChanged):
         _automatic_control(s, t, event)
+    elif isinstance(event, (StopPressed, ExtendPressed)) and _stale(s, event):
+        pass  # a reply to an alert whose run has ended
     elif isinstance(event, StopPressed):
         _end(s, "Off: stopped", actions)
     elif not s.automatic:
@@ -355,7 +359,8 @@ def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> 
 
 def _convert(s, t, humidity, reason, decision, shower_run=True) -> None:
     """End the manual run and begin a new one in its place; the fan stays on."""
-    s.run = Run(
+    s.run = _new_run(
+        s,
         reason=reason,
         started_at=t,
         fan_on_at=s.run.fan_on_at,
@@ -366,8 +371,19 @@ def _convert(s, t, humidity, reason, decision, shower_run=True) -> None:
     s.last_decision = decision
 
 
+def _new_run(s, **fields) -> Run:
+    s.runs += 1
+    return Run(run_id=s.runs, **fields)
+
+
+def _stale(s, event) -> bool:
+    """A Turn off / Keep going reply for a run that is not the current one."""
+    return event.run_id is not None and (s.run is None or s.run.run_id != event.run_id)
+
+
 def _start(s, t, humidity, reason, decision, actions, shower_run=True) -> None:
-    s.run = Run(
+    s.run = _new_run(
+        s,
         reason=reason,
         started_at=t,
         fan_on_at=t,
@@ -435,7 +451,8 @@ def _started(s, t, event, actions) -> None:
 def _start_manual(s, t, decision, actions, fan_on) -> None:
     """A manual run; `fan_on` says whether the helper must turn the fan on itself."""
     humidity = s.window.humidity
-    s.run = Run(
+    s.run = _new_run(
+        s,
         reason="manual",
         started_at=t,
         fan_on_at=t,
@@ -464,7 +481,12 @@ def _alert(s, t, humidity, minutes_more, actions) -> None:
             f"Not clearing: still {_n(humidity)}% {since:.0f} min after the shower"
         )
     actions.append(
-        Alert(humidity=humidity, minutes_since_shower_ended=since, minutes_more=minutes_more)
+        Alert(
+            humidity=humidity,
+            minutes_since_shower_ended=since,
+            minutes_more=minutes_more,
+            run_id=run.run_id,
+        )
     )
 
 

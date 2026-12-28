@@ -79,12 +79,22 @@ class RunPressed:
 
 @dataclass(frozen=True)
 class ExtendPressed:
-    """The +15 min button, or Keep going on the alert."""
+    """The +15 min button, or Keep going on the alert.
+
+    `run_id` is set for Keep going: the run the alert was sent for. If that run
+    is no longer the current one, the press does nothing."""
+
+    run_id: int | None = None
 
 
 @dataclass(frozen=True)
 class StopPressed:
-    """The Stop button, or Turn off on the alert."""
+    """The Stop button, or Turn off on the alert.
+
+    `run_id` is set for Turn off: the run the alert was sent for. If that run
+    is no longer the current one, the press does nothing."""
+
+    run_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -137,11 +147,13 @@ class Alert:
     cap reached with the water still running). `minutes_more` is how long the fan
     may stay on after this alert (0 when the run ends with it). `humidity` is None
     when the humidity sensor is unavailable (the overall cap reached during an outage).
+    `run_id` names the run it is about; replies to the alert carry it back.
     """
 
     humidity: float | None
     minutes_since_shower_ended: float | None
     minutes_more: float
+    run_id: int = 0
 
 
 # -- status --------------------------------------------------------------------
