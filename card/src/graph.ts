@@ -5,7 +5,7 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 
 import type { HassHistoryState, HomeAssistant } from "./hass";
-import { minutes, pausedNote, shortName, type StatusView } from "./status";
+import { minutes, PAUSED_NOTE, pausedBy, shortName, type StatusView } from "./status";
 
 export const GRAPH_MINUTES = 60;
 const WINDOW_MS = GRAPH_MINUTES * 60 * 1000;
@@ -178,6 +178,8 @@ class MeiHumidityControlGraph extends LitElement {
 
     const runX = startedAt !== undefined ? Number(x(startedAt)) : undefined;
     const subtitle = this._subtitle(view, referenceName, humidity);
+    // The paused note's tooltip says what is pausing the reference.
+    const subtitleTitle = subtitle === PAUSED_NOTE ? pausedBy(view) || subtitle : subtitle;
     const label = view.running && startedAt !== undefined
       ? `${view.label} · ${minutes(now - startedAt)}`
       : view.label;
@@ -191,7 +193,7 @@ class MeiHumidityControlGraph extends LitElement {
           </div>
           <div class="now">
             <div class="value">${humidity === undefined ? "–" : `${Math.round(humidity)}%`}</div>
-            <div class="sub" title=${subtitle}>${subtitle}</div>
+            <div class="sub" title=${subtitleTitle}>${subtitle}</div>
           </div>
         </div>
         <svg
@@ -231,7 +233,7 @@ class MeiHumidityControlGraph extends LitElement {
    * goes off, the peak, or how it compares with the reference. */
   private _subtitle(view: StatusView, referenceName?: string, humidity?: number): string {
     if (view.greyedBecause) return view.greyedBecause;
-    if (view.referencePaused) return pausedNote(view);
+    if (view.referencePaused) return PAUSED_NOTE;
     if (view.value === "manual" || view.value === "not_clearing") return view.timeText ?? "";
     const peak = attr<number>(view, "peak_humidity", "number");
     if (view.running && peak !== undefined) return `peak ${Math.round(peak)}%`;

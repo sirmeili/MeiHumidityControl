@@ -133,7 +133,7 @@ function statusLine(view) {
         parts.push(`${Math.round(view.humidity)}%`);
     }
     if (view.referencePaused)
-        parts.push(pausedNote(view));
+        parts.push(PAUSED_NOTE);
     if (!view.greyed && view.timeText)
         parts.push(view.timeText);
     return parts.join(" · ");
@@ -151,11 +151,11 @@ function referenceName(hass, view) {
     return shortName(hass.states[id]?.attributes.friendly_name, id);
 }
 const PAUSED_NOTE = "comparison paused";
-/** "comparison paused · Window fan on": the note while the reference is paused. */
-function pausedNote(view) {
-    return view.referencePausedBy.length
-        ? `${PAUSED_NOTE} · ${view.referencePausedBy.join(", ")} on`
-        : PAUSED_NOTE;
+/** "Paused by: Window fan, Bedroom door": what is pausing the reference, for the
+ * paused note's tooltip. The note itself says only "comparison paused", so a long
+ * list never crowds the card; the more-info dialog lists them too. */
+function pausedBy(view) {
+    return view.referencePausedBy.length ? `Paused by: ${view.referencePausedBy.join(", ")}` : "";
 }
 
 // The controls for the helper's current state (spec story 82): Stop and +15 min
@@ -227,12 +227,15 @@ const fanIcon = (spinning, size) => b `
   </svg>
 `;
 function renderLine(name, view) {
+    const line = statusLine(view);
+    // The tooltip adds what is pausing the reference, which the line leaves out.
+    const title = view.referencePaused && pausedBy(view) ? `${line}\n${pausedBy(view)}` : line;
     return b `
     <div class="line">
       <div class="icon">${fanIcon(view.running && !view.greyed, 24)}</div>
       <div class="text">
         <div class="name">${name}</div>
-        <div class="status" title=${statusLine(view)}>${statusLine(view)}</div>
+        <div class="status" title=${title}>${line}</div>
       </div>
     </div>
   `;
@@ -344,10 +347,13 @@ function renderGauge(name, view, ctx) {
     const hi = Math.min(100, Math.max(90, Math.ceil(Math.max(...values, 0) + 5)));
     const x = (v) => `${(Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 100).toFixed(1)}%`;
     let note = "";
+    let noteTitle = "";
     if (view.greyedBecause)
         note = view.greyedBecause;
-    else if (view.referencePaused)
-        note = pausedNote(view);
+    else if (view.referencePaused) {
+        note = PAUSED_NOTE;
+        noteTitle = pausedBy(view);
+    }
     else if (humidity !== undefined && reference !== undefined) {
         const gap = Math.round(humidity - reference);
         note = `${gap >= 0 ? "+" : "−"}${Math.abs(gap)} vs ${markLabel}`;
@@ -366,7 +372,7 @@ function renderGauge(name, view, ctx) {
       <div class="body">
         <div class="reading">
           <span class="big">${humidity === undefined ? "—" : pct(humidity)}</span>
-          <span class="note" title=${note}>${note}</span>
+          <span class="note" title=${noteTitle || note}>${note}</span>
         </div>
         <div class="bar" role="img" aria-label=${barLabel(humidity, mark, markLabel, stop)}>
           ${humidity === undefined ? A : b `<div class="fill" style="width:${x(humidity)}"></div>`}
@@ -376,7 +382,7 @@ function renderGauge(name, view, ctx) {
           ${stop === undefined ? A : b `<div class="tick stop" style="left:${x(stop)}"></div>`}
         </div>
         <div class="legend">
-          <span>${mark === undefined ? "" : `${markLabel} ${pct(mark)}`}</span>
+          <span>${mark === undefined ? "" : `${reference !== undefined ? "Ref" : "Peak"} ${pct(mark)}`}</span>
           <span class="off">${stop === undefined ? "" : `Off at ${pct(stop)}`}</span>
         </div>
       </div>
@@ -454,7 +460,9 @@ const gaugeStyles = i$3 `
   }
   .reading {
     display: flex;
-    align-items: baseline;
+    /* Centred, not on the baseline: a 2-line note then fits beside the number
+       instead of making the row taller. */
+    align-items: center;
     gap: 8px;
     min-width: 0;
   }
@@ -513,6 +521,11 @@ const gaugeStyles = i$3 `
     font-size: 11px;
     line-height: 14px;
     color: var(--secondary-text-color);
+    white-space: nowrap;
+  }
+  .legend span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .legend .off {
     color: var(--success-color, #43a047);
@@ -714,6 +727,8 @@ class MeiHumidityControlGraph extends i {
         const y = (v) => (H - ((v - lo) / (hi - lo)) * H).toFixed(1);
         const runX = startedAt !== undefined ? Number(x(startedAt)) : undefined;
         const subtitle = this._subtitle(view, referenceName, humidity);
+        // The paused note's tooltip says what is pausing the reference.
+        const subtitleTitle = subtitle === PAUSED_NOTE ? pausedBy(view) || subtitle : subtitle;
         const label = view.running && startedAt !== undefined
             ? `${view.label} · ${minutes(now - startedAt)}`
             : view.label;
@@ -726,7 +741,7 @@ class MeiHumidityControlGraph extends i {
           </div>
           <div class="now">
             <div class="value">${humidity === undefined ? "–" : `${Math.round(humidity)}%`}</div>
-            <div class="sub" title=${subtitle}>${subtitle}</div>
+            <div class="sub" title=${subtitleTitle}>${subtitle}</div>
           </div>
         </div>
         <svg
@@ -763,7 +778,7 @@ class MeiHumidityControlGraph extends i {
         if (view.greyedBecause)
             return view.greyedBecause;
         if (view.referencePaused)
-            return pausedNote(view);
+            return PAUSED_NOTE;
         if (view.value === "manual" || view.value === "not_clearing")
             return view.timeText ?? "";
         const peak = attr(view, "peak_humidity", "number");
