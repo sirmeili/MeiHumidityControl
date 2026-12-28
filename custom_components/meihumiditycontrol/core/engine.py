@@ -413,8 +413,11 @@ def _started(s, t, event, actions) -> None:
     found on with no run is timed out as a manual run.
 
     The rate starts afresh, and nothing is decided until the humidity sensor
-    reports or the start-up wait is over."""
+    reports or the start-up wait is over. Pause entities are forgotten: the
+    controller sends the ones it is set up with again (Configure may have
+    taken one out while it was on)."""
     s.window = RateWindow()
+    s.paused_by = []
     s.started_at = t
     s.fan_available = event.fan_on is not None
     s.owed = None

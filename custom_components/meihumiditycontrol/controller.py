@@ -20,7 +20,15 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_FAN, CONF_HUMIDITY_SENSOR, DOMAIN, TICK_SECONDS
+from .const import (
+    CONF_FAN,
+    CONF_HUMIDITY_SENSOR,
+    CONF_PAUSE_ENTITIES,
+    CONF_REFERENCE,
+    DOMAIN,
+    TICK_SECONDS,
+    settings_of,
+)
 from .core import (
     Alert,
     Config,
@@ -28,6 +36,8 @@ from .core import (
     FanOff,
     FanOn,
     HumiditySample,
+    PauseChanged,
+    ReferenceSample,
     Started,
     Status,
     Tick,
@@ -57,6 +67,11 @@ def _on_off(state: State | None) -> bool | None:
     return state.state == "on"
 
 
+def _is_on(state: State | None) -> bool:
+    """Whether a pause entity is on; unavailable or unknown counts as off."""
+    return state is not None and state.state == "on"
+
+
 def _number(state: State | None) -> float | None:
     """A sensor reading, or None while it is unavailable, unknown or not a number."""
     try:
@@ -72,8 +87,12 @@ class Controller:
         self.hass = hass
         self.entry = entry
         self.name: str = entry.title
-        self.humidity_sensor: str = entry.data[CONF_HUMIDITY_SENSOR]
-        self.fan: str = entry.data[CONF_FAN]
+        # The setup form's answers, overridden by the options form's once saved.
+        settings = settings_of(entry)
+        self.humidity_sensor: str = settings[CONF_HUMIDITY_SENSOR]
+        self.fan: str = settings[CONF_FAN]
+        self.reference: str | None = settings.get(CONF_REFERENCE) or None
+        self.pause_entities: list[str] = list(settings.get(CONF_PAUSE_ENTITIES) or [])
         self._store = _store(hass, entry)
         self._state = None
         self._saved: dict[str, Any] | None = None
@@ -90,7 +109,12 @@ class Controller:
 
     @property
     def config(self) -> Config:
-        return Config(has_reference=False)
+        if self.reference is None:
+            return Config(has_reference=False)
+        state = self.hass.states.get(self.reference)
+        return Config(
+            has_reference=True, reference_name=state.name if state else self.reference
+        )
 
     # -- lifecycle ---------------------------------------------------------------
 
@@ -101,6 +125,10 @@ class Controller:
         self._state = load_state(saved)
         self._step(Started(fan_on=_on_off(self.hass.states.get(self.fan))))
         self._step(HumiditySample(_number(self.hass.states.get(self.humidity_sensor))))
+        if self.reference is not None:
+            self._step(ReferenceSample(_number(self.hass.states.get(self.reference))))
+        for entity_id in self.pause_entities:
+            self._step(PauseChanged(entity_id, _is_on(self.hass.states.get(entity_id))))
         self._unsubscribe = [
             async_track_state_change_event(
                 self.hass, self.humidity_sensor, self._humidity_changed
@@ -112,6 +140,18 @@ class Controller:
                 self.hass, self._tick, timedelta(seconds=TICK_SECONDS)
             ),
         ]
+        if self.reference is not None:
+            self._unsubscribe.append(
+                async_track_state_change_event(
+                    self.hass, self.reference, self._reference_changed
+                )
+            )
+        if self.pause_entities:
+            self._unsubscribe.append(
+                async_track_state_change_event(
+                    self.hass, self.pause_entities, self._pause_changed
+                )
+            )
 
     async def async_stop(self) -> None:
         """Stop following the entities and finish saving."""
@@ -131,6 +171,14 @@ class Controller:
     @callback
     def _humidity_changed(self, event: Event[EventStateChangedData]) -> None:
         self._step(HumiditySample(_number(event.data["new_state"])))
+
+    @callback
+    def _reference_changed(self, event: Event[EventStateChangedData]) -> None:
+        self._step(ReferenceSample(_number(event.data["new_state"])))
+
+    @callback
+    def _pause_changed(self, event: Event[EventStateChangedData]) -> None:
+        self._step(PauseChanged(event.data["entity_id"], _is_on(event.data["new_state"])))
 
     @callback
     def _fan_changed(self, event: Event[EventStateChangedData]) -> None:

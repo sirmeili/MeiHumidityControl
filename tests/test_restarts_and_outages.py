@@ -160,6 +160,21 @@ def test_hands_off_is_remembered_across_a_restart():
     assert room.actions() == []
 
 
+def test_pause_entities_are_sent_again_after_a_restart_not_remembered():
+    # Configure may have taken a pause entity out while it was on: after Started
+    # only the pause entities the controller sends again count.
+    room = dry_room(config=BEDROOM)
+    room.reference(50)
+    room.pause("switch.window_fan", True)
+    room.pause("binary_sensor.bath_window", True)
+    assert room.status.attributes["reference_paused"] is True
+
+    room.restart()
+    room.pause("binary_sensor.bath_window", False)
+
+    assert room.status.attributes["reference_paused"] is False
+
+
 # -- start-up ---------------------------------------------------------------------
 
 

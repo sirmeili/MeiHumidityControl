@@ -7,14 +7,46 @@
         "data": {
           "name": "Name",
           "humidity_sensor": "Humidity sensor",
-          "fan": "Fan"
+          "fan": "Fan",
+          "reference": "Reference sensor",
+          "pause_entities": "Pause entities"
         },
         "data_description": {
           "name": "The bathroom, e.g. Master Bath. The device and its entities are named after it.",
           "humidity_sensor": "The bathroom's humidity sensor.",
-          "fan": "The vent fan: a fan or a switch."
+          "fan": "The vent fan: a fan or a switch.",
+          "reference": "Optional: a nearby room's humidity sensor that showers don't affect, used to judge what normal is today.",
+          "pause_entities": "Optional: switches, fans, binary sensors or input booleans (e.g. a window fan or window sensors). While any is on, the reference is ignored."
         }
       }
+    },
+    "error": {
+      "same_as_humidity_sensor": "The reference must be a different sensor from the humidity sensor.",
+      "fan_in_use": "This fan is already controlled by another Humidity control helper."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Humidity control",
+        "description": "Change the helper's settings. Saving keeps a run in progress.",
+        "data": {
+          "humidity_sensor": "Humidity sensor",
+          "fan": "Fan",
+          "reference": "Reference sensor",
+          "pause_entities": "Pause entities"
+        },
+        "data_description": {
+          "humidity_sensor": "The bathroom's humidity sensor.",
+          "fan": "The vent fan: a fan or a switch.",
+          "reference": "Optional: a nearby room's humidity sensor that showers don't affect, used to judge what normal is today.",
+          "pause_entities": "Optional: switches, fans, binary sensors or input booleans (e.g. a window fan or window sensors). While any is on, the reference is ignored."
+        }
+      }
+    },
+    "error": {
+      "same_as_humidity_sensor": "The reference must be a different sensor from the humidity sensor.",
+      "fan_in_use": "This fan is already controlled by another Humidity control helper."
     }
   },
   "entity": {
