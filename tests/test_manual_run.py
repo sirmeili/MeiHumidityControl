@@ -77,6 +77,20 @@ def test_a_manual_run_in_a_dry_room_ends_after_the_manual_run_time():
     assert room.status.attributes["last_decision"] == "Off: manual run time of 20 min is up"
 
 
+def test_the_manual_run_time_waits_for_the_minimum_run_time():
+    room = dry_room(Tuning(manual_run_time=5, minimum_run_time=15))
+    started = room.minutes
+    room.press_run()
+    assert room.status.attributes["ends_by"] == room.status.attributes["started_at"] + timedelta(
+        minutes=15
+    )
+
+    room.play(30, 50)
+
+    assert room.times_of(FanOff) == [pytest.approx(started + 15, abs=0.5)]
+    assert room.status.attributes["last_decision"] == "Off: manual run time of 5 min is up"
+
+
 def shower(room):
     """A shower up to 85%, held there (past the hard limit already)."""
     room.play(20, ramp(50, 2, top=85))

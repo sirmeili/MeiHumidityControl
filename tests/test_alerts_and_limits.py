@@ -78,6 +78,20 @@ def test_after_the_alert_the_fan_gets_the_extra_run_time_then_turns_off():
     assert len(alerts(room)) == 1
 
 
+def test_the_end_of_the_extra_run_time_waits_for_the_minimum_run_time():
+    tuning = Tuning(
+        alert_after_shower=1, extra_run_time_after_alert=1, minimum_run_time=30, hard_limit=95
+    )
+    room = settled_room(tuning)
+    room.play(13, ramp(60, 2, top=85))
+    on = room.times_of(FanOn)[0]
+    room.humidity(82)
+    room.play(40, 82)
+
+    assert len(alerts(room)) == 1
+    assert room.times_of(FanOff) == [pytest.approx(on + 30, abs=0.5)]
+
+
 def test_clearing_during_the_extra_run_time_ends_the_run_early():
     room = settled_room(Tuning(alert_after_shower=45, extra_run_time_after_alert=60))
     shower_then_plateau(room)
@@ -243,3 +257,19 @@ def test_each_run_gets_its_own_identity_and_keeps_it_through_a_restart():
     room.play(46, 82)
     [_, (_, second)] = alerts(room)
     assert second.run_id != alert.run_id
+
+
+def test_a_new_run_after_the_saved_state_is_lost_never_takes_an_old_runs_identity():
+    room, alert = alerted_room()
+    room.press_stop()
+    room.fan_echo()
+    room.restart(saved=False)  # nothing saved, or a saved state that can't be read
+    room.humidity(60)
+    room.play(10, 60)
+    shower_then_plateau(room)
+    room.play(46, 82)
+    [_, (_, second)] = alerts(room)
+
+    assert second.run_id != alert.run_id
+    assert room.send(StopPressed(run_id=alert.run_id)) == []
+    assert room.status.value == "not_clearing"

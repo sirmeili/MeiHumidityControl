@@ -3,6 +3,8 @@
 Through the step interface only.
 """
 
+from datetime import timedelta
+
 import pytest
 
 from custom_components.meihumiditycontrol.core import Config, FanOff, FanOn, Tuning
@@ -128,6 +130,24 @@ def test_the_hard_limit_during_a_humid_run_makes_it_a_shower_run():
     assert room.times_of(FanOff) == []
 
 
+def test_a_humid_run_started_above_the_hard_limit_from_an_earlier_stretch_becomes_a_shower_run():
+    tuning = Tuning(hard_limit=62, rise_to_shower=20, give_up_after=60, alert_after_shower=100)
+    room = humid_day(tuning, humidity=63)  # above the hard limit: a shower run starts
+    assert room.status.value == "shower"
+    room.press_stop()  # ended, still above the hard limit
+    room.play(5, 63)
+    assert room.status.value == "idle"
+
+    room.play(10, ramp(63, 0.4, top=66))  # above the bedroom and rising: a humid run
+    started = first_time(room, lambda s: s.value == "humid")
+    room.play(5, 66)
+
+    became_shower = next(t for t, s in room.statuses if t > started and s.value == "shower")
+    assert room.status.value == "shower"
+    assert room.status.attributes["reason"] == "above_reference"
+    assert became_shower - started == pytest.approx(2, abs=0.5)
+
+
 # -- ending: not helping --------------------------------------------------------------
 
 
@@ -170,6 +190,15 @@ def test_a_shower_run_is_never_not_helping():
     assert room.times_of(FanOff) == []
 
 
+def test_not_helping_waits_for_the_minimum_run_time():
+    room = humid_run(Tuning(give_up_after=5, minimum_run_time=15, alert_after_shower=45))
+    on = room.times_of(FanOn)[0]
+    room.play(30, 63)
+
+    assert room.times_of(FanOff) == [pytest.approx(on + 15, abs=0.5)]
+    assert room.status.attributes["last_decision"].startswith("Off: not helping")
+
+
 # -- ending: alert after the shower, with no shower -------------------------------------
 
 
@@ -184,6 +213,63 @@ def test_a_humid_run_reaching_alert_after_the_shower_from_its_start_ends_with_no
     assert room.actions() == [FanOn(), FanOff()]  # no alert
     assert room.status.value == "idle"
     assert room.status.attributes["last_decision"] == "Off: no shower and not clear after 30 min"
+
+
+def test_the_no_shower_end_waits_for_the_minimum_run_time():
+    room = humid_run(Tuning(give_up_after=100, alert_after_shower=5, minimum_run_time=15))
+    on = room.times_of(FanOn)[0]
+    start = room.status.attributes["start_humidity"]
+    room.play(30, lambda t: max(63 - t, start - 3))  # helping, but never clear
+
+    assert room.times_of(FanOff) == [pytest.approx(on + 15, abs=0.5)]
+    assert room.status.attributes["last_decision"] == "Off: no shower and not clear after 5 min"
+
+
+def test_the_overall_cap_does_not_wait_for_the_minimum_run_time():
+    room = humid_run(Tuning(never_run_longer_than=5, minimum_run_time=15, give_up_after=100))
+    on = room.times_of(FanOn)[0]
+    room.play(30, 63)
+
+    assert room.times_of(FanOff) == [pytest.approx(on + 5, abs=0.5)]
+
+
+# -- ends by ---------------------------------------------------------------------------
+
+
+def test_a_humid_run_not_helping_ends_by_give_up_after():
+    room = humid_run(Tuning(give_up_after=20, alert_after_shower=45))
+    attributes = room.status.attributes
+
+    assert attributes["ends_by"] == attributes["started_at"] + timedelta(minutes=20)
+
+    room.press_extend()
+    assert room.status.attributes["ends_by"] == attributes["started_at"] + timedelta(minutes=35)
+
+
+def test_a_helping_humid_run_ends_by_alert_after_the_shower_from_its_start():
+    room = humid_run(Tuning(give_up_after=20, must_drop_by=2, alert_after_shower=45))
+    start = room.status.attributes["start_humidity"]
+    room.play(25, lambda t: max(63 - t, start - 3))  # helping, past give up after
+    started_at = room.status.attributes["started_at"]
+
+    assert room.status.attributes["ends_by"] == started_at + timedelta(minutes=45)
+
+    room.press_extend()
+    assert room.status.attributes["ends_by"] == started_at + timedelta(minutes=60)
+
+
+def test_a_humid_run_ends_by_the_overall_cap_when_that_comes_first():
+    room = humid_run(Tuning(give_up_after=100, alert_after_shower=120, never_run_longer_than=60))
+    attributes = room.status.attributes
+
+    assert attributes["ends_by"] == attributes["fan_on_at"] + timedelta(minutes=60)
+
+
+def test_a_humid_run_ends_by_no_earlier_than_the_minimum_run_time():
+    room = humid_run(Tuning(give_up_after=5, alert_after_shower=8, minimum_run_time=15))
+    attributes = room.status.attributes
+
+    assert attributes["ends_by"] == attributes["started_at"] + timedelta(minutes=15)
 
 
 # -- reference paused ---------------------------------------------------------------------

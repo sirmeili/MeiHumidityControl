@@ -79,7 +79,7 @@ class Run:
     extra_alert: float = 0
     extra_after_alert: float = 0
     extra_cap: float = 0
-    run_id: int = 0  # the run's identity, for replies to its alert
+    run_id: int = 0  # the run's identity, for replies to its alert; unique over time
 
 
 @dataclass
@@ -98,7 +98,7 @@ class State:
     started_at: float | None = None  # start-up, while still waiting for a humidity value
     fan_available: bool = True
     owed: bool | None = None  # fan on (True) / off (False) due while the fan was unavailable
-    runs: int = 0  # runs begun so far; numbers each run's run_id
+    last_run_id: int = 0  # the latest run's run_id; the next one is always larger
     fan_on: bool | None = None  # as the fan last reported; None while unavailable or unknown
 
 
@@ -241,7 +241,11 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
             run.shower_run = True
     elif run.shower_ended_at is None and humidity <= run.peak_humidity - SHOWER_ENDED_DROP:
         run.shower_ended_at = t
-    if fast_rise or hard_limit:  # a sign of a shower during a humid run
+    # A sign of a shower during a humid run: a fast rise or the hard limit holding
+    # for its usual time during the run, however long it held before.
+    if _held_during(s.fast_rise, run, t, FAST_RISE_FOR) or _held_during(
+        s.hard_limit, run, t, HARD_LIMIT_FOR
+    ):
         run.shower_run = True
 
     settled_now = (
@@ -263,7 +267,7 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         and rate < NOT_RISING
     )
 
-    past_minimum = t - run.started_at >= tuning.minimum_run_time * 60
+    past_minimum = t >= _minimum_ends_at(run, tuning)
     if past_minimum and back_to_reference:
         _end(
             s,
@@ -302,10 +306,9 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         _alert(s, t, humidity, more, actions)
         return
 
-    # Quiet ends for a run with no shower; like the blueprint, not held back by
-    # the minimum run time.
+    # Quiet ends for a run with no shower.
     if not run.shower_run:
-        if t >= _give_up_at(run, tuning) and run.start_humidity - humidity < tuning.must_drop_by:
+        if t >= _give_up_at(run, tuning) and not _helping(run, humidity, tuning):
             _end(
                 s,
                 f"Off: not helping, humidity down less than {_n(tuning.must_drop_by)}% "
@@ -320,6 +323,11 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
             )
 
 
+def _held_during(clock: StartClock, run: Run, t: float, hold_for: float) -> bool:
+    """Whether a start condition has held for `hold_for` since the run started."""
+    return clock.since is not None and t - max(clock.since, run.started_at) >= hold_for
+
+
 def _decide_without_humidity(s, t, tuning, actions) -> None:
     """The humidity sensor has no value: start nothing; only time can end a run."""
     run = s.run
@@ -329,6 +337,13 @@ def _decide_without_humidity(s, t, tuning, actions) -> None:
         if run.shower_run and run.alert_sent_at is None:
             _alert(s, t, None, 0, actions)
         _end_at_cap(s, tuning, actions)
+    elif run.alert_sent_at is not None and t >= _extra_time_ends_at(run, tuning):
+        _end(
+            s,
+            f"Off: {_n(tuning.extra_run_time_after_alert)} min of extra run time are up, "
+            "the humidity sensor is unavailable",
+            actions,
+        )
     elif run.manual and t >= _manual_ends_at(run, tuning):
         _end(s, f"Off: manual run time of {_n(tuning.manual_run_time)} min is up", actions)
 
@@ -375,8 +390,10 @@ def _convert(s, t, humidity, reason, decision, shower_run=True) -> None:
 
 
 def _new_run(s, **fields) -> Run:
-    s.runs += 1
-    return Run(run_id=s.runs, **fields)
+    """A run with an identity of its own: its start time in milliseconds, so a run
+    begun after the saved state was lost never takes an earlier run's identity."""
+    s.last_run_id = max(int(fields["started_at"] * 1000), s.last_run_id + 1)
+    return Run(run_id=s.last_run_id, **fields)
 
 
 def _stale(s, event) -> bool:
@@ -516,15 +533,19 @@ def _extend(run: Run, t: float, tuning: Tuning) -> None:
 
 
 def _give_up_at(run: Run, tuning: Tuning) -> float:
-    return run.started_at + tuning.give_up_after * 60 + run.extra_give_up
+    return _not_before_minimum(run, run.started_at + tuning.give_up_after * 60 + run.extra_give_up, tuning)
 
 
 def _no_shower_ends_at(run: Run, tuning: Tuning) -> float:
-    return run.started_at + tuning.alert_after_shower * 60 + run.extra_no_shower
+    return _not_before_minimum(
+        run, run.started_at + tuning.alert_after_shower * 60 + run.extra_no_shower, tuning
+    )
 
 
 def _manual_ends_at(run: Run, tuning: Tuning) -> float:
-    return run.started_at + tuning.manual_run_time * 60 + run.extra_manual
+    return _not_before_minimum(
+        run, run.started_at + tuning.manual_run_time * 60 + run.extra_manual, tuning
+    )
 
 
 def _cap_at(run: Run, tuning: Tuning) -> float:
@@ -532,18 +553,41 @@ def _cap_at(run: Run, tuning: Tuning) -> float:
     return run.fan_on_at + tuning.never_run_longer_than * 60 + run.extra_cap
 
 
-def _ends_by(run: Run, tuning: Tuning) -> float:
-    """The latest the run can end: the overall cap, or the end of the extra run time
-    or the manual run time."""
+def _ends_by(run: Run, humidity: float | None, tuning: Tuning) -> float:
+    """The latest the run can end as things stand: the earliest of its own ends
+    and the overall cap."""
+    ends = [_cap_at(run, tuning)]
     if run.manual:
-        return min(_cap_at(run, tuning), _manual_ends_at(run, tuning))
-    if run.alert_sent_at is None:
-        return _cap_at(run, tuning)
-    return min(_cap_at(run, tuning), _extra_time_ends_at(run, tuning))
+        ends.append(_manual_ends_at(run, tuning))
+    elif run.alert_sent_at is not None:
+        ends.append(_extra_time_ends_at(run, tuning))
+    elif not run.shower_run:
+        ends.append(_no_shower_ends_at(run, tuning))
+        if humidity is not None and not _helping(run, humidity, tuning):
+            ends.append(_give_up_at(run, tuning))
+    return min(ends)
+
+
+def _helping(run: Run, humidity: float, tuning: Tuning) -> bool:
+    return run.start_humidity - humidity >= tuning.must_drop_by
 
 
 def _extra_time_ends_at(run: Run, tuning: Tuning) -> float:
-    return run.alert_sent_at + tuning.extra_run_time_after_alert * 60 + run.extra_after_alert
+    return _not_before_minimum(
+        run,
+        run.alert_sent_at + tuning.extra_run_time_after_alert * 60 + run.extra_after_alert,
+        tuning,
+    )
+
+
+def _not_before_minimum(run: Run, end: float, tuning: Tuning) -> float:
+    """An automatic end, held back to the minimum run time. Only Stop, a fan turned off
+    by hand, hands off and the overall cap end a run sooner."""
+    return max(end, _minimum_ends_at(run, tuning))
+
+
+def _minimum_ends_at(run: Run, tuning: Tuning) -> float:
+    return run.started_at + tuning.minimum_run_time * 60
 
 
 def _end_at_cap(s, tuning, actions) -> None:
@@ -583,7 +627,7 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
         "fan_on_at": at(run.fan_on_at) if run else None,
         "shower_ended_at": at(run.shower_ended_at) if run else None,
         "alert_due_at": at(_alert_due_at(run, tuning)) if run else None,
-        "ends_by": at(_ends_by(run, tuning)) if run else None,
+        "ends_by": at(_ends_by(run, s.window.humidity, tuning)) if run else None,
         "start_humidity": run.start_humidity if run else None,
         "peak_humidity": run.peak_humidity if run else None,
         "stop_target": stop_target,

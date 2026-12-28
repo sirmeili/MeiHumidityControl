@@ -291,6 +291,33 @@ def test_a_manual_run_still_times_out_while_the_humidity_sensor_is_gone():
     assert room.status.attributes["last_decision"] == "Off: manual run time of 20 min is up"
 
 
+def test_a_manual_run_time_out_while_the_humidity_sensor_is_gone_waits_for_the_minimum_run_time():
+    room = dry_room(Tuning(manual_run_time=5, minimum_run_time=15))
+    room.fan_turned_on()
+    started = room.minutes
+
+    room.humidity(None)
+    room.ticks(25)
+
+    assert room.times_of(FanOff) == [pytest.approx(started + 15, abs=0.5)]
+
+
+def test_the_extra_run_time_after_the_alert_still_ends_the_run_while_the_humidity_sensor_is_gone():
+    room = dry_room(Tuning(alert_after_shower=45, extra_run_time_after_alert=60))
+    room.play(15, ramp(60, 2, top=85))
+    room.play(50, 82)  # not clearing: the alert goes out
+    [alerted] = [t for t, a in room.log if isinstance(a, Alert)]
+
+    room.humidity(None)
+    room.ticks(70)
+
+    assert room.times_of(FanOff) == [pytest.approx(alerted + 60, abs=0.5)]
+    assert len(alerts(room)) == 1
+    assert room.status.attributes["last_decision"] == (
+        "Off: 60 min of extra run time are up, the humidity sensor is unavailable"
+    )
+
+
 def test_a_manual_run_ends_at_the_overall_cap():
     room = dry_room(Tuning(manual_run_time=200, never_run_longer_than=180))
     room.press_run()
