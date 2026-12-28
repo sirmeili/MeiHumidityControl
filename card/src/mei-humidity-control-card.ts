@@ -140,8 +140,12 @@ class MeiHumidityControlCard extends LitElement {
     lineStyles,
     gaugeStyles,
     css`
+      /* Fill the cell Home Assistant's sections view sizes from getGridOptions()
+         (#29); in masonry view the parent has no height and the card keeps its
+         content's. */
       :host {
         display: block;
+        height: 100%;
       }
       ha-card {
         cursor: pointer;
