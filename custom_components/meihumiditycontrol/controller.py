@@ -131,11 +131,18 @@ class Controller:
 
     @property
     def config(self) -> Config:
+        pause_names = {
+            entity_id: state.name
+            for entity_id in self.pause_entities
+            if (state := self.hass.states.get(entity_id)) is not None
+        }
         if self.reference is None:
-            return Config(has_reference=False)
+            return Config(has_reference=False, pause_names=pause_names)
         state = self.hass.states.get(self.reference)
         return Config(
-            has_reference=True, reference_name=state.name if state else self.reference
+            has_reference=True,
+            reference_name=state.name if state else self.reference,
+            pause_names=pause_names,
         )
 
     # -- lifecycle ---------------------------------------------------------------

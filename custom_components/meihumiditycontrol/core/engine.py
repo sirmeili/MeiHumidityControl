@@ -99,6 +99,7 @@ class State:
     fan_available: bool = True
     owed: bool | None = None  # fan on (True) / off (False) due while the fan was unavailable
     runs: int = 0  # runs begun so far; numbers each run's run_id
+    fan_on: bool | None = None  # as the fan last reported; None while unavailable or unknown
 
 
 STATE_VERSION = 2  # 2: the rate window holds the Derivative helper's state
@@ -133,6 +134,8 @@ def step(
     s = copy.deepcopy(state)
     t = now.timestamp()
     actions: list = []
+    if isinstance(event, (FanChanged, Started)):
+        s.fan_on = event.fan_on if isinstance(event, Started) else event.on
 
     if isinstance(event, FanChanged) and (event.on is None or not s.fan_available):
         _fan_availability(s, event, actions)
@@ -586,7 +589,10 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
         "stop_target": stop_target,
         "reference_humidity": s.reference if config.has_reference else None,
         "reference_paused": bool(s.paused_by),
+        "paused_by": [config.pause_names.get(e, e) for e in s.paused_by],
+        "humidity": s.window.humidity,
         "humidity_available": s.window.humidity is not None,
+        "fan_on": s.fan_on,
         "alert_sent": run.alert_sent_at is not None if run else False,
         "shower_run": run.shower_run if run else False,
         "last_decision": s.last_decision,

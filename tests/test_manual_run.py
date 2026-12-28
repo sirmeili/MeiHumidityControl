@@ -376,6 +376,36 @@ def test_stop_still_turns_the_fan_off_while_hands_off():
     assert room.status.value == "hands_off"
 
 
+def test_the_status_says_whether_the_fan_is_on():
+    room = dry_room()
+    room.restart()
+    assert room.status.attributes["fan_on"] is False
+
+    room.automatic_control(False)
+    room.fan_turned_on()
+    assert room.status.attributes["fan_on"] is True
+
+    room.press_stop()
+    assert room.status.attributes["fan_on"] is True  # until the fan reports it is off
+    room.fan_echo()
+    assert room.status.attributes["fan_on"] is False
+
+    room.fan_unavailable()
+    assert room.status.attributes["fan_on"] is None
+    room.fan_returned(True)
+    assert room.status.attributes["fan_on"] is True
+
+
+def test_the_fan_state_at_start_up_is_in_the_status():
+    room = dry_room()
+    room.fan_turned_on()
+    room.automatic_control(False)
+    room.restart()
+
+    assert room.status.value == "hands_off"
+    assert room.status.attributes["fan_on"] is True
+
+
 def test_automatic_control_back_on_with_the_fan_on_starts_a_manual_run():
     room = dry_room(Tuning(manual_run_time=20))
     room.automatic_control(False)

@@ -311,6 +311,17 @@ def test_status_during_a_shower_run():
     assert attrs["updated_at"] == room.now
 
 
+def test_the_status_carries_the_current_humidity():
+    room = settled_room(humidity=62)
+    assert room.status.attributes["humidity"] == 62
+
+    room.humidity(64)
+    assert room.status.attributes["humidity"] == 64
+
+    room.humidity(None)
+    assert room.status.attributes["humidity"] is None
+
+
 def test_without_a_reference_the_stop_target_is_the_drop_from_peak():
     room = settled_room()
     room.play(13, ramp(60, 2, top=85))

@@ -37,6 +37,9 @@ class Config:
 
     has_reference: bool = False
     reference_name: str = "the reference"
+    # Friendly names of the pause entities, for the status; an entity left out is
+    # named by its entity id.
+    pause_names: dict[str, str] = field(default_factory=dict)
 
 
 # -- input events --------------------------------------------------------------

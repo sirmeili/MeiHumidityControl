@@ -110,6 +110,22 @@ async def test_reference_readings_and_pause_entities_reach_the_status_as_they_ch
     assert status.attributes["reference_paused"] is False
 
 
+async def test_the_status_names_the_pause_entities_that_are_on(hass: HomeAssistant) -> None:
+    set_humidity(hass, 55)
+    set_reference(hass, 50)
+    hass.states.async_set("fan.bath_fan", "off")
+    hass.states.async_set(WINDOW_FAN, "off", {"friendly_name": "Window fan"})
+    hass.states.async_set("binary_sensor.bath_window", "on", {"friendly_name": "Bath window"})
+    await add_helper(
+        hass, reference=REFERENCE, pause_entities=[WINDOW_FAN, "binary_sensor.bath_window"]
+    )
+    assert hass.states.get(STATUS).attributes["paused_by"] == ["Bath window"]
+
+    hass.states.async_set(WINDOW_FAN, "on", {"friendly_name": "Window fan"})
+    await hass.async_block_till_done()
+    assert hass.states.get(STATUS).attributes["paused_by"] == ["Bath window", "Window fan"]
+
+
 async def test_a_humid_spell_over_the_reference_starts_a_humid_run(
     hass: HomeAssistant, clock: Clock
 ) -> None:

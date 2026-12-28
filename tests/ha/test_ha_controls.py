@@ -138,6 +138,31 @@ async def test_while_hands_off_run_and_extend_are_unavailable_and_stop_turns_the
     assert hass.states.get(EXTEND).state != "unavailable"
 
 
+async def test_the_status_carries_the_fan_state_and_the_humidity_while_hands_off(
+    hass: HomeAssistant,
+) -> None:
+    set_humidity(hass, 55)
+    hass.states.async_set(FAN, "off")
+    await add_helper(hass)
+    await automatic_control(hass, False)
+    assert hass.states.get(STATUS).attributes["fan_on"] is False
+    assert hass.states.get(STATUS).attributes["humidity"] == 55
+
+    hass.states.async_set(FAN, "on")  # by hand, while hands off
+    set_humidity(hass, 57)
+    await hass.async_block_till_done()
+    status = hass.states.get(STATUS)
+    assert status.attributes["fan_on"] is True
+    assert status.attributes["humidity"] == 57
+
+    hass.states.async_set(FAN, "unavailable")
+    set_humidity(hass, "unavailable")
+    await hass.async_block_till_done()
+    status = hass.states.get(STATUS)
+    assert status.attributes["fan_on"] is None
+    assert status.attributes["humidity"] is None
+
+
 async def test_turning_automatic_control_back_on_with_the_fan_on_starts_a_manual_run(
     hass: HomeAssistant, clock: Clock
 ) -> None:
