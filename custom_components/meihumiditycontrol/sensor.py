@@ -15,10 +15,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .controller import Controller
+from .core import StatusValue
 from .entity import HumidityControlEntity
-
-STATUS_VALUES = ["idle", "manual", "shower", "humid", "not_clearing", "hands_off"]
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -34,7 +32,7 @@ class StatusSensor(HumidityControlEntity, SensorEntity):
 
     _attr_translation_key = "status"
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = STATUS_VALUES
+    _attr_options = list(StatusValue)
     _key = "status"
 
     @property

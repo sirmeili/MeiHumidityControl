@@ -6,6 +6,7 @@ import copy
 import dataclasses
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from typing import Any
 
 from .model import (
@@ -22,6 +23,7 @@ from .model import (
     RunPressed,
     Started,
     Status,
+    StatusValue,
     StopPressed,
     Tick,
     Tuning,
@@ -60,25 +62,39 @@ class StartClock:
         return False
 
 
+class RunKind(StrEnum):
+    """What kind of run it is. A humid run becomes a shower run on a sign of a shower;
+    a shower run with its alert sent is not clearing."""
+
+    MANUAL = "manual"
+    HUMID = "humid"
+    SHOWER = "shower"
+
+
+@dataclass
+class Extensions:
+    """Seconds added to each of a run's limits by Extend presses."""
+
+    manual: float = 0  # the manual run time
+    give_up: float = 0  # give up after (not helping)
+    no_shower: float = 0  # the no-shower end
+    alert: float = 0  # alert after the shower
+    after_alert: float = 0  # the extra run time after the alert
+    cap: float = 0  # the overall cap
+
+
 @dataclass
 class Run:
-    reason: str
+    kind: RunKind
+    reason: str  # why it started: fast_rise, hard_limit, above_reference, manual or restart
     started_at: float
     fan_on_at: float
     start_humidity: float
     peak_humidity: float
     shower_ended_at: float | None = None
     settled_since: float | None = None
-    shower_run: bool = True  # False for a humid run until its peak climbs by the rise to shower
     alert_sent_at: float | None = None
-    manual: bool = False
-    # Extend: seconds added to each limit by +15 presses.
-    extra_manual: float = 0
-    extra_give_up: float = 0
-    extra_no_shower: float = 0
-    extra_alert: float = 0
-    extra_after_alert: float = 0
-    extra_cap: float = 0
+    extra: Extensions = field(default_factory=Extensions)
     run_id: int = 0  # the run's identity, for replies to its alert; unique over time
 
 
@@ -124,7 +140,10 @@ def load_state(data: dict[str, Any] | None) -> State:
     for clock in ("fast_rise", "hard_limit", "above_reference"):
         saved[clock] = StartClock(**saved[clock])
     if saved["run"] is not None:
-        saved["run"] = Run(**saved["run"])
+        run = dict(saved["run"])
+        run["kind"] = RunKind(run["kind"])
+        run["extra"] = Extensions(**run["extra"])
+        saved["run"] = Run(**run)
     return State(**saved)
 
 
@@ -216,29 +235,29 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         elif hard_limit:
             _start(
                 s, t, humidity, "hard_limit",
-                f"On: humidity {_n(humidity)}% is above the {_n(tuning.hard_limit)}% limit",
+                f"On: humidity {_one_decimal(humidity)}% is above the {_one_decimal(tuning.hard_limit)}% limit",
                 actions,
             )
         elif above_reference:
             _start(
                 s, t, humidity, "above_reference",
-                f"On: humidity {_n(humidity)}% is {_n(humidity - reference)}% above "
+                f"On: humidity {_one_decimal(humidity)}% is {_one_decimal(humidity - reference)}% above "
                 f"{config.reference_name} and rising",
                 actions,
-                shower_run=False,
+                kind=RunKind.HUMID,
             )
         return
 
     run = s.run
-    if run.manual:
+    if run.kind is RunKind.MANUAL:
         _decide_manual(s, t, humidity, rate, reference, tuning, config, actions)
         return
 
     if humidity >= run.peak_humidity:
         run.peak_humidity = humidity
         run.shower_ended_at = None
-        if not run.shower_run and run.peak_humidity - run.start_humidity >= tuning.rise_to_shower:
-            run.shower_run = True
+        if run.peak_humidity - run.start_humidity >= tuning.rise_to_shower:
+            run.kind = RunKind.SHOWER
     elif run.shower_ended_at is None and humidity <= run.peak_humidity - SHOWER_ENDED_DROP:
         run.shower_ended_at = t
     # A sign of a shower during a humid run: a fast rise or the hard limit holding
@@ -246,7 +265,7 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
     if _held_during(s.fast_rise, run, t, FAST_RISE_FOR) or _held_during(
         s.hard_limit, run, t, HARD_LIMIT_FOR
     ):
-        run.shower_run = True
+        run.kind = RunKind.SHOWER
 
     settled_now = (
         rate is not None
@@ -271,22 +290,22 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
     if past_minimum and back_to_reference:
         _end(
             s,
-            f"Off: back within {_n(tuning.above_reference_to_stop)}% of {config.reference_name}",
+            f"Off: back within {_one_decimal(tuning.above_reference_to_stop)}% of {config.reference_name}",
             actions,
         )
         return
     if past_minimum and settled:
         _end(
             s,
-            f"Off: settled at {_n(humidity)}%, "
-            f"{_n(run.peak_humidity - humidity)}% below the peak",
+            f"Off: settled at {_one_decimal(humidity)}%, "
+            f"{_one_decimal(run.peak_humidity - humidity)}% below the peak",
             actions,
         )
         return
 
     # Not clear: the limits.
     if t >= _cap_at(run, tuning):
-        if run.shower_run and run.alert_sent_at is None:
+        if run.kind is RunKind.SHOWER and run.alert_sent_at is None:
             _alert(s, t, humidity, 0, actions)
         _end_at_cap(s, tuning, actions)
         return
@@ -294,8 +313,8 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
     if run.alert_sent_at is not None and t >= _extra_time_ends_at(run, tuning):
         _end(
             s,
-            f"Off: still {_n(humidity)}% after "
-            f"{_n(tuning.extra_run_time_after_alert)} min of extra run time",
+            f"Off: still {_one_decimal(humidity)}% after "
+            f"{_one_decimal(tuning.extra_run_time_after_alert)} min of extra run time",
             actions,
         )
         return
@@ -307,18 +326,18 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         return
 
     # Quiet ends for a run with no shower.
-    if not run.shower_run:
+    if run.kind is RunKind.HUMID:
         if t >= _give_up_at(run, tuning) and not _helping(run, humidity, tuning):
             _end(
                 s,
-                f"Off: not helping, humidity down less than {_n(tuning.must_drop_by)}% "
-                f"after {_n(tuning.give_up_after)} min",
+                f"Off: not helping, humidity down less than {_one_decimal(tuning.must_drop_by)}% "
+                f"after {_one_decimal(tuning.give_up_after)} min",
                 actions,
             )
         elif t >= _no_shower_ends_at(run, tuning):
             _end(
                 s,
-                f"Off: no shower and not clear after {_n(tuning.alert_after_shower)} min",
+                f"Off: no shower and not clear after {_one_decimal(tuning.alert_after_shower)} min",
                 actions,
             )
 
@@ -334,18 +353,18 @@ def _decide_without_humidity(s, t, tuning, actions) -> None:
     if run is None:
         return
     if t >= _cap_at(run, tuning):
-        if run.shower_run and run.alert_sent_at is None:
+        if run.kind is RunKind.SHOWER and run.alert_sent_at is None:
             _alert(s, t, None, 0, actions)
         _end_at_cap(s, tuning, actions)
     elif run.alert_sent_at is not None and t >= _extra_time_ends_at(run, tuning):
         _end(
             s,
-            f"Off: {_n(tuning.extra_run_time_after_alert)} min of extra run time are up, "
+            f"Off: {_one_decimal(tuning.extra_run_time_after_alert)} min of extra run time are up, "
             "the humidity sensor is unavailable",
             actions,
         )
-    elif run.manual and t >= _manual_ends_at(run, tuning):
-        _end(s, f"Off: manual run time of {_n(tuning.manual_run_time)} min is up", actions)
+    elif run.kind is RunKind.MANUAL and t >= _manual_ends_at(run, tuning):
+        _end(s, f"Off: manual run time of {_one_decimal(tuning.manual_run_time)} min is up", actions)
 
 
 def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> None:
@@ -362,20 +381,20 @@ def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> 
     elif humidity > tuning.hard_limit:
         _convert(
             s, t, humidity, "hard_limit",
-            f"{up}, humidity {_n(humidity)}% is above the {_n(tuning.hard_limit)}% limit",
+            f"{up}, humidity {_one_decimal(humidity)}% is above the {_one_decimal(tuning.hard_limit)}% limit",
         )
     elif reference is not None and humidity - reference > tuning.above_reference_to_start:
         _convert(
             s, t, humidity, "above_reference",
-            f"{up}, humidity {_n(humidity)}% is {_n(humidity - reference)}% above "
+            f"{up}, humidity {_one_decimal(humidity)}% is {_one_decimal(humidity - reference)}% above "
             f"{config.reference_name}",
-            shower_run=False,
+            kind=RunKind.HUMID,
         )
     else:
-        _end(s, f"Off: manual run time of {_n(tuning.manual_run_time)} min is up", actions)
+        _end(s, f"Off: manual run time of {_one_decimal(tuning.manual_run_time)} min is up", actions)
 
 
-def _convert(s, t, humidity, reason, decision, shower_run=True) -> None:
+def _convert(s, t, humidity, reason, decision, kind=RunKind.SHOWER) -> None:
     """End the manual run and begin a new one in its place; the fan stays on."""
     s.run = _new_run(
         s,
@@ -384,7 +403,7 @@ def _convert(s, t, humidity, reason, decision, shower_run=True) -> None:
         fan_on_at=s.run.fan_on_at,
         start_humidity=humidity,
         peak_humidity=humidity,
-        shower_run=shower_run,
+        kind=kind,
     )
     s.last_decision = decision
 
@@ -401,7 +420,7 @@ def _stale(s, event) -> bool:
     return event.run_id is not None and (s.run is None or s.run.run_id != event.run_id)
 
 
-def _start(s, t, humidity, reason, decision, actions, shower_run=True) -> None:
+def _start(s, t, humidity, reason, decision, actions, kind=RunKind.SHOWER) -> None:
     s.run = _new_run(
         s,
         reason=reason,
@@ -409,7 +428,7 @@ def _start(s, t, humidity, reason, decision, actions, shower_run=True) -> None:
         fan_on_at=t,
         start_humidity=humidity,
         peak_humidity=humidity,
-        shower_run=shower_run,
+        kind=kind,
     )
     s.last_decision = decision
     actions.append(FanOn())
@@ -478,8 +497,7 @@ def _start_manual(s, t, decision, actions, fan_on) -> None:
         fan_on_at=t,
         start_humidity=humidity,
         peak_humidity=humidity,
-        shower_run=False,
-        manual=True,
+        kind=RunKind.MANUAL,
     )
     s.last_decision = decision
     if fan_on:
@@ -494,11 +512,11 @@ def _alert(s, t, humidity, minutes_more, actions) -> None:
         s.last_decision = "Not clearing: the humidity sensor is unavailable"
     elif run.shower_ended_at is None:
         since = None
-        s.last_decision = f"Not clearing: still {_n(humidity)}%, the shower never ended"
+        s.last_decision = f"Not clearing: still {_one_decimal(humidity)}%, the shower never ended"
     else:
         since = (t - run.shower_ended_at) / 60
         s.last_decision = (
-            f"Not clearing: still {_n(humidity)}% {since:.0f} min after the shower"
+            f"Not clearing: still {_one_decimal(humidity)}% {since:.0f} min after the shower"
         )
     actions.append(
         Alert(
@@ -512,56 +530,61 @@ def _alert(s, t, humidity, minutes_more, actions) -> None:
 
 def _alert_due_at(run: Run, tuning: Tuning) -> float | None:
     """When a shower run goes not clearing; None if it can't (yet)."""
-    if not run.shower_run or run.alert_sent_at is not None or run.shower_ended_at is None:
+    if run.kind is not RunKind.SHOWER or run.alert_sent_at is not None:
         return None
-    return run.shower_ended_at + tuning.alert_after_shower * 60 + run.extra_alert
+    if run.shower_ended_at is None:
+        return None
+    return run.shower_ended_at + tuning.alert_after_shower * 60 + run.extra.alert
 
 
 def _extend(run: Run, t: float, tuning: Tuning) -> None:
     """Push back the limit that would next end or alert the run, plus the overall cap."""
-    if run.manual:
-        run.extra_manual += EXTEND_BY
+    extra = run.extra
+    if run.kind is RunKind.MANUAL:
+        extra.manual += EXTEND_BY
     elif run.alert_sent_at is not None:
-        run.extra_after_alert += EXTEND_BY
-    elif run.shower_run:
-        run.extra_alert += EXTEND_BY
+        extra.after_alert += EXTEND_BY
+    elif run.kind is RunKind.SHOWER:
+        extra.alert += EXTEND_BY
     elif t < _give_up_at(run, tuning):
-        run.extra_give_up += EXTEND_BY
+        extra.give_up += EXTEND_BY
     else:  # past give up after: only the no-shower end can still end it quietly
-        run.extra_no_shower += EXTEND_BY
-    run.extra_cap += EXTEND_BY
+        extra.no_shower += EXTEND_BY
+    extra.cap += EXTEND_BY
 
 
 def _give_up_at(run: Run, tuning: Tuning) -> float:
-    return _not_before_minimum(run, run.started_at + tuning.give_up_after * 60 + run.extra_give_up, tuning)
+    return _not_before_minimum(
+        run, run.started_at + tuning.give_up_after * 60 + run.extra.give_up, tuning
+    )
 
 
 def _no_shower_ends_at(run: Run, tuning: Tuning) -> float:
     return _not_before_minimum(
-        run, run.started_at + tuning.alert_after_shower * 60 + run.extra_no_shower, tuning
+        run, run.started_at + tuning.alert_after_shower * 60 + run.extra.no_shower, tuning
     )
 
 
 def _manual_ends_at(run: Run, tuning: Tuning) -> float:
     return _not_before_minimum(
-        run, run.started_at + tuning.manual_run_time * 60 + run.extra_manual, tuning
+        run, run.started_at + tuning.manual_run_time * 60 + run.extra.manual, tuning
     )
 
 
 def _cap_at(run: Run, tuning: Tuning) -> float:
     """The overall cap, counted from the fan on time."""
-    return run.fan_on_at + tuning.never_run_longer_than * 60 + run.extra_cap
+    return run.fan_on_at + tuning.never_run_longer_than * 60 + run.extra.cap
 
 
 def _ends_by(run: Run, humidity: float | None, tuning: Tuning) -> float:
     """The latest the run can end as things stand: the earliest of its own ends
     and the overall cap."""
     ends = [_cap_at(run, tuning)]
-    if run.manual:
+    if run.kind is RunKind.MANUAL:
         ends.append(_manual_ends_at(run, tuning))
     elif run.alert_sent_at is not None:
         ends.append(_extra_time_ends_at(run, tuning))
-    elif not run.shower_run:
+    elif run.kind is RunKind.HUMID:
         ends.append(_no_shower_ends_at(run, tuning))
         if humidity is not None and not _helping(run, humidity, tuning):
             ends.append(_give_up_at(run, tuning))
@@ -575,7 +598,7 @@ def _helping(run: Run, humidity: float, tuning: Tuning) -> bool:
 def _extra_time_ends_at(run: Run, tuning: Tuning) -> float:
     return _not_before_minimum(
         run,
-        run.alert_sent_at + tuning.extra_run_time_after_alert * 60 + run.extra_after_alert,
+        run.alert_sent_at + tuning.extra_run_time_after_alert * 60 + run.extra.after_alert,
         tuning,
     )
 
@@ -591,7 +614,7 @@ def _minimum_ends_at(run: Run, tuning: Tuning) -> float:
 
 
 def _end_at_cap(s, tuning, actions) -> None:
-    _end(s, f"Off: on for {_n(tuning.never_run_longer_than)} min, the longest allowed", actions)
+    _end(s, f"Off: on for {_one_decimal(tuning.never_run_longer_than)} min, the longest allowed", actions)
 
 
 def _end(s, decision, actions) -> None:
@@ -638,23 +661,21 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
         "humidity_available": s.window.humidity is not None,
         "fan_on": s.fan_on,
         "alert_sent": run.alert_sent_at is not None if run else False,
-        "shower_run": run.shower_run if run else False,
+        "shower_run": run.kind is RunKind.SHOWER if run else False,
         "last_decision": s.last_decision,
         "updated_at": now,
     }
     if not s.automatic:
-        value = "hands_off"
+        value = StatusValue.HANDS_OFF
     elif run is None:
-        value = "idle"
-    elif run.manual:
-        value = "manual"
+        value = StatusValue.IDLE
     elif run.alert_sent_at is not None:
-        value = "not_clearing"
+        value = StatusValue.NOT_CLEARING
     else:
-        value = "shower" if run.shower_run else "humid"
+        value = StatusValue(run.kind)
     return Status(value=value, attributes=attributes, rate=rate)
 
 
-def _n(value: float) -> str:
+def _one_decimal(value: float) -> str:
     """A humidity for a sentence: at most one decimal, no trailing zero."""
     return f"{round(value, 1):g}"

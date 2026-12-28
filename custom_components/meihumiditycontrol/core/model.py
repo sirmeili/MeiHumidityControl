@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any
 
 
@@ -162,10 +163,21 @@ class Alert:
 # -- status --------------------------------------------------------------------
 
 
+class StatusValue(StrEnum):
+    """The status entity's values."""
+
+    IDLE = "idle"
+    MANUAL = "manual"
+    SHOWER = "shower"
+    HUMID = "humid"
+    NOT_CLEARING = "not_clearing"
+    HANDS_OFF = "hands_off"
+
+
 @dataclass(frozen=True)
 class Status:
     """The status entity's value and attributes, plus the rate for its own sensor."""
 
-    value: str
+    value: StatusValue
     attributes: dict[str, Any] = field(default_factory=dict)
     rate: float | None = None

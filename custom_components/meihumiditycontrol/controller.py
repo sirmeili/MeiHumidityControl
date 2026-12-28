@@ -43,6 +43,7 @@ from .core import (
     ReferenceSample,
     Started,
     Status,
+    StatusValue,
     Tick,
     Tuning,
     TuningChanged,
@@ -241,7 +242,7 @@ class Controller:
     @property
     def hands_off(self) -> bool:
         """Automatic control is off (the core keeps it, saved across restarts)."""
-        return self.status is not None and self.status.value == "hands_off"
+        return self.status is not None and self.status.value is StatusValue.HANDS_OFF
 
     @property
     def fan_on(self) -> bool | None:
