@@ -65,6 +65,37 @@ class PauseChanged:
 
 
 @dataclass(frozen=True)
+class FanChanged:
+    """The fan turned on or off. `by_helper` is True when the helper's own action caused it."""
+
+    on: bool
+    by_helper: bool
+
+
+@dataclass(frozen=True)
+class RunPressed:
+    """The Run button: start a manual run."""
+
+
+@dataclass(frozen=True)
+class ExtendPressed:
+    """The +15 min button, or Keep going on the alert."""
+
+
+@dataclass(frozen=True)
+class StopPressed:
+    """The Stop button, or Turn off on the alert."""
+
+
+@dataclass(frozen=True)
+class AutomaticControlChanged:
+    """The Automatic control switch changed. `fan_on` is the fan's state at that moment."""
+
+    on: bool
+    fan_on: bool
+
+
+@dataclass(frozen=True)
 class Tick:
     """The 30-second tick."""
 
