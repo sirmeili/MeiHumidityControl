@@ -3,6 +3,7 @@
   "name": "meiHumidityControl",
   "codeowners": ["@sirmeili"],
   "config_flow": true,
+  "dependencies": ["frontend", "http"],
   "documentation": "https://github.com/sirmeili/MeiHumidityControl",
   "integration_type": "helper",
   "iot_class": "calculated",

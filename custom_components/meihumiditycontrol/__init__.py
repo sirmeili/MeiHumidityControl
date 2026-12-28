@@ -16,6 +16,14 @@ if TYPE_CHECKING:
 PLATFORMS = ["sensor"]
 
 
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Serve the dashboard card and load it on every dashboard (once, not per helper)."""
+    from .card import async_register_card
+
+    await async_register_card(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Start the helper's controller, then its entities."""
     from .controller import Controller
