@@ -146,7 +146,7 @@ export function statusLine(view: StatusView): string {
   } else if (view.humidity !== undefined) {
     parts.push(`${Math.round(view.humidity)}%`);
   }
-  if (view.referencePaused) parts.push(pausedNote(view));
+  if (view.referencePaused) parts.push(PAUSED_NOTE);
   if (!view.greyed && view.timeText) parts.push(view.timeText);
   return parts.join(" · ");
 }
@@ -166,9 +166,10 @@ export function referenceName(hass: HomeAssistant, view: StatusView): string | u
 
 export const PAUSED_NOTE = "comparison paused";
 
-/** "comparison paused · Window fan on": the note while the reference is paused. */
-export function pausedNote(view: StatusView): string {
-  return view.referencePausedBy.length
-    ? `${PAUSED_NOTE} · ${view.referencePausedBy.join(", ")} on`
-    : PAUSED_NOTE;
+/** "Reference paused by: Window fan, Bedroom door": the paused note's tooltip, while
+ * the reference is paused by named entities. The note itself says only "comparison
+ * paused", so a long list never crowds the card; the more-info dialog lists them too. */
+export function referencePausedByText(view: StatusView): string | undefined {
+  if (!view.referencePaused || !view.referencePausedBy.length) return undefined;
+  return `Reference paused by: ${view.referencePausedBy.join(", ")}`;
 }

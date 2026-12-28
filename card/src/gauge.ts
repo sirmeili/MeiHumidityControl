@@ -5,7 +5,7 @@ import { css, html, nothing, type TemplateResult } from "lit";
 
 import type { LayoutContext } from "./controls";
 import { fanIcon } from "./line";
-import { pausedNote, referenceName, type StatusView } from "./status";
+import { PAUSED_NOTE, referencePausedByText, referenceName, type StatusView } from "./status";
 
 function num(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -47,6 +47,9 @@ export function renderGauge(name: string, view: StatusView, ctx: LayoutContext):
   // Without a reference, the run's peak is the other landmark.
   const mark = reference ?? (view.running ? peak : undefined);
   const markLabel = reference !== undefined ? (referenceName(ctx.hass, view) ?? "Reference") : "Peak";
+  // The legend's short label: the note already names the reference, and a long
+  // name would wrap the legend past the card's rows.
+  const markShort = reference !== undefined ? "Ref" : "Peak";
 
   const values = [humidity, mark, stop].filter((v): v is number => v !== undefined);
   const lo = Math.max(0, Math.min(40, Math.floor(Math.min(...values, 100) - 5)));
@@ -54,8 +57,13 @@ export function renderGauge(name: string, view: StatusView, ctx: LayoutContext):
   const x = (v: number) => `${(Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 100).toFixed(1)}%`;
 
   let note = "";
+  // The paused note's tooltip says what is pausing the reference.
+  let noteTitle: string | undefined;
   if (view.greyedBecause) note = view.greyedBecause;
-  else if (view.referencePaused) note = pausedNote(view);
+  else if (view.referencePaused) {
+    note = PAUSED_NOTE;
+    noteTitle = referencePausedByText(view);
+  }
   else if (humidity !== undefined && reference !== undefined) {
     const gap = Math.round(humidity - reference);
     note = `${gap >= 0 ? "+" : "−"}${Math.abs(gap)} vs ${markLabel}`;
@@ -73,7 +81,7 @@ export function renderGauge(name: string, view: StatusView, ctx: LayoutContext):
       <div class="body">
         <div class="reading">
           <span class="big">${humidity === undefined ? "—" : pct(humidity)}</span>
-          <span class="note" title=${note}>${note}</span>
+          <span class="note" title=${noteTitle ?? note}>${note}</span>
         </div>
         <div class="bar" role="img" aria-label=${barLabel(humidity, mark, markLabel, stop)}>
           ${humidity === undefined ? nothing : html`<div class="fill" style="width:${x(humidity)}"></div>`}
@@ -83,7 +91,7 @@ export function renderGauge(name: string, view: StatusView, ctx: LayoutContext):
           ${stop === undefined ? nothing : html`<div class="tick stop" style="left:${x(stop)}"></div>`}
         </div>
         <div class="legend">
-          <span>${mark === undefined ? "" : `${markLabel} ${pct(mark)}`}</span>
+          <span>${mark === undefined ? "" : `${markShort} ${pct(mark)}`}</span>
           <span class="off">${stop === undefined ? "" : `Off at ${pct(stop)}`}</span>
         </div>
       </div>
@@ -168,7 +176,9 @@ export const gaugeStyles = css`
   }
   .reading {
     display: flex;
-    align-items: baseline;
+    /* Centred, not on the baseline: a 2-line note then fits beside the number
+       instead of making the row taller. */
+    align-items: center;
     gap: 8px;
     min-width: 0;
   }
@@ -227,6 +237,11 @@ export const gaugeStyles = css`
     font-size: 11px;
     line-height: 14px;
     color: var(--secondary-text-color);
+    white-space: nowrap;
+  }
+  .legend span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .legend .off {
     color: var(--success-color, #43a047);
