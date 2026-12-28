@@ -5,7 +5,8 @@ import { css, html, nothing, type TemplateResult } from "lit";
 
 import type { LayoutContext } from "./controls";
 import { fanIcon } from "./line";
-import { PAUSED_NOTE, referencePausedByText, referenceName, type StatusView } from "./status";
+import type { CardNames } from "./names";
+import { PAUSED_NOTE, referencePausedByText, type StatusView } from "./status";
 
 function num(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -37,7 +38,7 @@ function chip(view: StatusView, now: number): string {
   return view.label;
 }
 
-export function renderGauge(name: string, view: StatusView, ctx: LayoutContext): TemplateResult {
+export function renderGauge(names: CardNames, view: StatusView, ctx: LayoutContext): TemplateResult {
   const now = Date.now();
   const a = view.attributes;
   const humidity = view.humidity;
@@ -46,10 +47,13 @@ export function renderGauge(name: string, view: StatusView, ctx: LayoutContext):
   const peak = num(a.peak_humidity);
   // Without a reference, the run's peak is the other landmark.
   const mark = reference ?? (view.running ? peak : undefined);
-  const markLabel = reference !== undefined ? (referenceName(ctx.hass, view) ?? "Reference") : "Peak";
+  const markLabel = reference !== undefined ? (names.reference ?? "Reference") : "Peak";
   // The legend's short label: the note already names the reference, and a long
   // name would wrap the legend past the card's rows.
   const markShort = reference !== undefined ? "Ref" : "Peak";
+  // The bar's screen-reader label: the reference's name as the card resolved it
+  // (a user's "Bed" stays "Bed"); the peak is a plain word mid-sentence.
+  const markSpoken = reference !== undefined ? markLabel : "peak";
 
   const values = [humidity, mark, stop].filter((v): v is number => v !== undefined);
   const lo = Math.max(0, Math.min(40, Math.floor(Math.min(...values, 100) - 5)));
@@ -74,7 +78,7 @@ export function renderGauge(name: string, view: StatusView, ctx: LayoutContext):
       <div class="head">
         <div class="who">
           ${fanIcon(view.running && !view.greyed, 20)}
-          <span class="name">${name}</span>
+          <span class="name">${names.title}</span>
         </div>
         <span class="chip">${chip(view, now)}</span>
       </div>
@@ -83,7 +87,7 @@ export function renderGauge(name: string, view: StatusView, ctx: LayoutContext):
           <span class="big">${humidity === undefined ? "—" : pct(humidity)}</span>
           <span class="note" title=${noteTitle ?? note}>${note}</span>
         </div>
-        <div class="bar" role="img" aria-label=${barLabel(humidity, mark, markLabel, stop)}>
+        <div class="bar" role="img" aria-label=${barLabel(humidity, mark, markSpoken, stop)}>
           ${humidity === undefined ? nothing : html`<div class="fill" style="width:${x(humidity)}"></div>`}
           ${mark === undefined
             ? nothing
@@ -122,7 +126,7 @@ function barLabel(
   stop: number | undefined,
 ): string {
   const parts = [humidity === undefined ? "Humidity unknown" : `Humidity ${pct(humidity)}`];
-  if (mark !== undefined) parts.push(`${markLabel.toLowerCase()} ${pct(mark)}`);
+  if (mark !== undefined) parts.push(`${markLabel} ${pct(mark)}`);
   if (stop !== undefined) parts.push(`off at ${pct(stop)}`);
   return parts.join(", ");
 }

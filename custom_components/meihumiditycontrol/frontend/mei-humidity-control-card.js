@@ -52,10 +52,6 @@ function findEntity(hass, deviceId, translationKey) {
 function firstDevice(hass) {
     return Object.values(hass.entities ?? {}).find((e) => e.platform === DOMAIN && e.translation_key === "status" && e.device_id)?.device_id ?? undefined;
 }
-function deviceName(hass, deviceId) {
-    const device = hass.devices?.[deviceId];
-    return device?.name_by_user || device?.name || "Humidity control";
-}
 function time$1(value) {
     if (typeof value !== "string" && typeof value !== "number")
         return undefined;
@@ -138,18 +134,6 @@ function statusLine(view) {
         parts.push(view.timeText);
     return parts.join(" · ");
 }
-/** "Bedroom humidity" -> "Bedroom": the card's labels are short. */
-function shortName(friendly, entityId) {
-    const name = typeof friendly === "string" && friendly ? friendly : entityId.split(".")[1];
-    return name.replace(/[ _]humidity$/i, "") || name;
-}
-/** The reference sensor's short name, from the status's `reference_sensor`. */
-function referenceName(hass, view) {
-    const id = view.attributes.reference_sensor;
-    if (typeof id !== "string" || !id)
-        return undefined;
-    return shortName(hass.states[id]?.attributes.friendly_name, id);
-}
 const PAUSED_NOTE = "comparison paused";
 /** "Reference paused by: Window fan, Bedroom door": the paused note's tooltip, while
  * the reference is paused by named entities. The note itself says only "comparison
@@ -228,7 +212,7 @@ const fanIcon = (spinning, size) => b `
     </g>`}
   </svg>
 `;
-function renderLine(name, view) {
+function renderLine(names, view) {
     const line = statusLine(view);
     // The tooltip adds what is pausing the reference, which the line leaves out.
     const pausedBy = referencePausedByText(view);
@@ -237,7 +221,7 @@ function renderLine(name, view) {
     <div class="line">
       <div class="icon">${fanIcon(view.running && !view.greyed, 24)}</div>
       <div class="text">
-        <div class="name">${name}</div>
+        <div class="name">${names.title}</div>
         <div class="status" title=${title}>${line}</div>
       </div>
     </div>
@@ -335,7 +319,7 @@ function chip(view, now) {
         return `${label} ${short(now - startedAt)}`;
     return view.label;
 }
-function renderGauge(name, view, ctx) {
+function renderGauge(names, view, ctx) {
     const now = Date.now();
     const a = view.attributes;
     const humidity = view.humidity;
@@ -344,10 +328,13 @@ function renderGauge(name, view, ctx) {
     const peak = num(a.peak_humidity);
     // Without a reference, the run's peak is the other landmark.
     const mark = reference ?? (view.running ? peak : undefined);
-    const markLabel = reference !== undefined ? (referenceName(ctx.hass, view) ?? "Reference") : "Peak";
+    const markLabel = reference !== undefined ? (names.reference ?? "Reference") : "Peak";
     // The legend's short label: the note already names the reference, and a long
     // name would wrap the legend past the card's rows.
     const markShort = reference !== undefined ? "Ref" : "Peak";
+    // The bar's screen-reader label: the reference's name as the card resolved it
+    // (a user's "Bed" stays "Bed"); the peak is a plain word mid-sentence.
+    const markSpoken = reference !== undefined ? markLabel : "peak";
     const values = [humidity, mark, stop].filter((v) => v !== undefined);
     const lo = Math.max(0, Math.min(40, Math.floor(Math.min(...values, 100) - 5)));
     const hi = Math.min(100, Math.max(90, Math.ceil(Math.max(...values, 0) + 5)));
@@ -372,7 +359,7 @@ function renderGauge(name, view, ctx) {
       <div class="head">
         <div class="who">
           ${fanIcon(view.running && !view.greyed, 20)}
-          <span class="name">${name}</span>
+          <span class="name">${names.title}</span>
         </div>
         <span class="chip">${chip(view, now)}</span>
       </div>
@@ -381,7 +368,7 @@ function renderGauge(name, view, ctx) {
           <span class="big">${humidity === undefined ? "—" : pct(humidity)}</span>
           <span class="note" title=${noteTitle ?? note}>${note}</span>
         </div>
-        <div class="bar" role="img" aria-label=${barLabel(humidity, mark, markLabel, stop)}>
+        <div class="bar" role="img" aria-label=${barLabel(humidity, mark, markSpoken, stop)}>
           ${humidity === undefined ? A : b `<div class="fill" style="width:${x(humidity)}"></div>`}
           ${mark === undefined
         ? A
@@ -413,7 +400,7 @@ function renderGauge(name, view, ctx) {
 function barLabel(humidity, mark, markLabel, stop) {
     const parts = [humidity === undefined ? "Humidity unknown" : `Humidity ${pct(humidity)}`];
     if (mark !== undefined)
-        parts.push(`${markLabel.toLowerCase()} ${pct(mark)}`);
+        parts.push(`${markLabel} ${pct(mark)}`);
     if (stop !== undefined)
         parts.push(`off at ${pct(stop)}`);
     return parts.join(", ");
@@ -642,7 +629,8 @@ class Series {
 class MeiHumidityControlGraph extends i {
     constructor() {
         super(...arguments);
-        this.name = "";
+        /** The card's title and what it calls the reference. */
+        this.names = { title: "" };
         this._humidity = new Series();
         this._reference = new Series();
     }
@@ -706,14 +694,11 @@ class MeiHumidityControlGraph extends i {
         const from = now - WINDOW_MS;
         this._humidity.trim(from);
         this._reference.trim(from);
-        const [humidityId, referenceId] = this._ids;
+        const [humidityId] = this._ids;
         const sensorNow = humidityId ? number(this.hass.states[humidityId]?.state) : undefined;
         const humidity = view.greyedBecause === "humidity unavailable" ? undefined : (view.humidity ?? sensorNow);
         const stop = view.running ? attr(view, "stop_target", "number") : undefined;
         const startedAt = view.running ? time(view.attributes.started_at) : undefined;
-        const referenceName = referenceId
-            ? shortName(this.hass.states[referenceId]?.attributes.friendly_name, referenceId)
-            : undefined;
         // The humidity scale: everything drawn, padded, at least MIN_SPAN tall.
         const values = [
             ...this._humidity.points,
@@ -733,7 +718,7 @@ class MeiHumidityControlGraph extends i {
         const x = (t) => (Math.max(0, Math.min(1, (t - from) / WINDOW_MS)) * W).toFixed(1);
         const y = (v) => (H - ((v - lo) / (hi - lo)) * H).toFixed(1);
         const runX = startedAt !== undefined ? Number(x(startedAt)) : undefined;
-        const subtitle = this._subtitle(view, referenceName, humidity);
+        const subtitle = this._subtitle(view, this.names.reference, humidity);
         // The paused note's tooltip says what is pausing the reference.
         const subtitleTitle = (!view.greyedBecause && referencePausedByText(view)) || subtitle;
         const label = view.running && startedAt !== undefined
@@ -743,7 +728,7 @@ class MeiHumidityControlGraph extends i {
       <div class="graph" title=${attr(view, "last_decision", "string") ?? ""}>
         <div class="head">
           <div class="who">
-            <div class="name">${this.name}</div>
+            <div class="name">${this.names.title}</div>
             <div class="state">${label}</div>
           </div>
           <div class="now">
@@ -755,7 +740,7 @@ class MeiHumidityControlGraph extends i {
           viewBox="0 0 ${W} ${H}"
           preserveAspectRatio="none"
           role="img"
-          aria-label=${`${this.name} humidity over the last hour${humidity === undefined ? "" : `, now ${Math.round(humidity)} percent`}`}
+          aria-label=${`${this.names.title} humidity over the last hour${humidity === undefined ? "" : `, now ${Math.round(humidity)} percent`}`}
         >
           ${runX !== undefined
             ? w `<rect class="run" x=${runX} y="0" width=${W - runX} height=${H}></rect>`
@@ -769,7 +754,7 @@ class MeiHumidityControlGraph extends i {
         <div class="legend">
           <span>−${GRAPH_MINUTES} min</span>
           <span class="keys">
-            ${referenceName ? b `<span class="key-reference">— ${referenceName}</span>` : A}
+            ${this.names.reference ? b `<span class="key-reference">— ${this.names.reference}</span>` : A}
             ${stop !== undefined
             ? b `<span class="key-stop">- - stop at ${Math.round(stop)}%</span>`
             : A}
@@ -802,7 +787,7 @@ class MeiHumidityControlGraph extends i {
 MeiHumidityControlGraph.properties = {
     hass: { attribute: false },
     view: { attribute: false },
-    name: {},
+    names: { attribute: false },
 };
 MeiHumidityControlGraph.styles = i$3 `
     :host {
@@ -949,11 +934,11 @@ function paths(points, now, x, y) {
 if (!customElements.get("mei-humidity-control-graph")) {
     customElements.define("mei-humidity-control-graph", MeiHumidityControlGraph);
 }
-function renderGraph(name, view, hass) {
+function renderGraph(names, view, hass) {
     return b `<mei-humidity-control-graph
     .hass=${hass}
     .view=${view}
-    .name=${name}
+    .names=${names}
     ?greyed=${view.greyed}
   ></mei-humidity-control-graph>`;
 }
@@ -965,19 +950,26 @@ const LAYOUTS = {
     gauge: { label: "Gauge", render: renderGauge, rows: 3 },
     graph: {
         label: "Graph (last hour)",
-        render: (name, view, ctx) => renderGraph(name, view, ctx.hass),
+        render: (names, view, ctx) => renderGraph(names, view, ctx.hass),
         rows: 3,
     },
 };
 const DEFAULT_LAYOUT = "line";
 
-// The card's visual editor: the helper's device and the layout, nothing else.
+// The card's visual editor: the helper's device, the card's name, the
+// reference's name and the layout.
 const LABELS = {
     device: "Humidity control device",
+    name: "Name",
+    reference_name: "Reference name",
     layout: "Layout",
 };
 const schema = () => [
     { name: "device", required: true, selector: { device: { integration: DOMAIN } } },
+    // Optional; left empty, the card uses the device's name.
+    { name: "name", selector: { text: {} } },
+    // Optional; left empty, the card uses the reference sensor's name.
+    { name: "reference_name", selector: { text: {} } },
     {
         name: "layout",
         required: true,
@@ -1032,6 +1024,33 @@ MeiHumidityControlCardEditor.properties = {
 };
 if (!customElements.get(`${CARD_TYPE}-editor`)) {
     customElements.define(`${CARD_TYPE}-editor`, MeiHumidityControlCardEditor);
+}
+
+// The names the card shows: its title and what it calls the reference. Each
+// comes from the card's settings or, where one is unset, from Home Assistant.
+/** The one place the card's names are worked out; the layouts take them. */
+function cardNames(hass, settings, view) {
+    const referenceId = view.attributes.reference_sensor;
+    return {
+        title: configuredName(settings.name) ?? deviceName(hass, settings.device),
+        reference: typeof referenceId === "string" && referenceId
+            ? (configuredName(settings.reference_name) ??
+                shortName(hass.states[referenceId]?.attributes.friendly_name, referenceId))
+            : undefined,
+    };
+}
+/** A name set in the card's settings, trimmed; undefined when nothing is left. */
+function configuredName(value) {
+    return typeof value === "string" ? value.trim() || undefined : undefined;
+}
+function deviceName(hass, deviceId) {
+    const device = deviceId ? hass.devices?.[deviceId] : undefined;
+    return device?.name_by_user || device?.name || "Humidity control";
+}
+/** "Bedroom humidity" -> "Bedroom": the card's labels are short. */
+function shortName(friendly, entityId) {
+    const name = typeof friendly === "string" && friendly ? friendly : entityId.split(".")[1];
+    return name.replace(/[ _]humidity$/i, "") || name;
 }
 
 // One colour per status, from the theme's colour variables. They are spaced in
@@ -1151,6 +1170,7 @@ class MeiHumidityControlCard extends i {
         this.setAttribute("status", view.value);
         this.toggleAttribute("greyed", view.greyed);
         const device = this._config.device;
+        const names = cardNames(this.hass, this._config, view);
         const ctx = {
             hass: this.hass,
             controls: controlsFor(view, this.hass, device),
@@ -1158,7 +1178,7 @@ class MeiHumidityControlCard extends i {
         };
         return b `
       <ha-card @click=${() => this._moreInfo(id)} tabindex="0">
-        ${this._layout.render(deviceName(this.hass, device), view, ctx)}
+        ${this._layout.render(names, view, ctx)}
       </ha-card>
     `;
     }

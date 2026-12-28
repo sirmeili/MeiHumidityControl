@@ -3,6 +3,7 @@
 
 import { css, html, svg, type TemplateResult } from "lit";
 
+import type { CardNames } from "./names";
 import { referencePausedByText, statusLine, type StatusView } from "./status";
 
 export const fanIcon = (spinning: boolean, size: number) => html`
@@ -25,7 +26,7 @@ export const fanIcon = (spinning: boolean, size: number) => html`
   </svg>
 `;
 
-export function renderLine(name: string, view: StatusView): TemplateResult {
+export function renderLine(names: CardNames, view: StatusView): TemplateResult {
   const line = statusLine(view);
   // The tooltip adds what is pausing the reference, which the line leaves out.
   const pausedBy = referencePausedByText(view);
@@ -34,7 +35,7 @@ export function renderLine(name: string, view: StatusView): TemplateResult {
     <div class="line">
       <div class="icon">${fanIcon(view.running && !view.greyed, 24)}</div>
       <div class="text">
-        <div class="name">${name}</div>
+        <div class="name">${names.title}</div>
         <div class="status" title=${title}>${line}</div>
       </div>
     </div>

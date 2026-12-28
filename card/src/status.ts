@@ -43,11 +43,6 @@ export function firstDevice(hass: HomeAssistant): string | undefined {
   )?.device_id ?? undefined;
 }
 
-export function deviceName(hass: HomeAssistant, deviceId: string): string {
-  const device = hass.devices?.[deviceId];
-  return device?.name_by_user || device?.name || "Humidity control";
-}
-
 export interface StatusView {
   /** idle, manual, shower, humid, not_clearing, hands_off; or unavailable. */
   value: string;
@@ -149,19 +144,6 @@ export function statusLine(view: StatusView): string {
   if (view.referencePaused) parts.push(PAUSED_NOTE);
   if (!view.greyed && view.timeText) parts.push(view.timeText);
   return parts.join(" · ");
-}
-
-/** "Bedroom humidity" -> "Bedroom": the card's labels are short. */
-export function shortName(friendly: unknown, entityId: string): string {
-  const name = typeof friendly === "string" && friendly ? friendly : entityId.split(".")[1];
-  return name.replace(/[ _]humidity$/i, "") || name;
-}
-
-/** The reference sensor's short name, from the status's `reference_sensor`. */
-export function referenceName(hass: HomeAssistant, view: StatusView): string | undefined {
-  const id = view.attributes.reference_sensor;
-  if (typeof id !== "string" || !id) return undefined;
-  return shortName(hass.states[id]?.attributes.friendly_name, id);
 }
 
 export const PAUSED_NOTE = "comparison paused";
