@@ -45,12 +45,17 @@ class MeiHumidityControlCard extends LitElement {
     this._config = config;
   }
 
+  private get _layout() {
+    return LAYOUTS[this._config?.layout ?? DEFAULT_LAYOUT];
+  }
+
   getCardSize() {
-    return 1;
+    return this._layout.rows;
   }
 
   getGridOptions() {
-    return { columns: 6, rows: 1, min_columns: 4, min_rows: 1 };
+    const rows = this._layout.rows;
+    return { columns: 6, rows, min_columns: 4, min_rows: rows };
   }
 
   connectedCallback() {
@@ -93,10 +98,9 @@ class MeiHumidityControlCard extends LitElement {
     const view = readStatus(this.hass.states[id], Date.now());
     this.setAttribute("status", view.value);
     this.toggleAttribute("greyed", view.greyed);
-    const layout = LAYOUTS[this._config.layout ?? DEFAULT_LAYOUT];
     return html`
       <ha-card @click=${() => this._moreInfo(id)} tabindex="0">
-        ${layout.render(deviceName(this.hass, this._config.device!), view)}
+        ${this._layout.render(deviceName(this.hass, this._config.device!), view, this.hass)}
       </ha-card>
     `;
   }

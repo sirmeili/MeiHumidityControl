@@ -27,4 +27,13 @@ export interface HomeAssistant {
   devices: Record<string, HassDeviceEntry>;
   themes?: { darkMode?: boolean };
   language?: string;
+  callWS<T>(message: { type: string; [key: string]: unknown }): Promise<T>;
+}
+
+/** One state in a `history/history_during_period` answer (compressed form:
+ * `s` the state, `lu` / `lc` last updated / changed in epoch seconds). */
+export interface HassHistoryState {
+  s: string;
+  lu?: number;
+  lc?: number;
 }
