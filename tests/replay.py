@@ -33,6 +33,7 @@ from custom_components.meihumiditycontrol.core import (
 
 FIXTURE = Path(__file__).parent / "fixtures" / "master_bath_2026-12-17_to_2026-12-27.csv"
 BATH = "sensor.master_bathroom_environmental_sensor_humidity"
+RATE = "sensor.master_bathroom_master_bathroom_environmental_sensor_master_bathroom_humidity_rate"
 BEDROOM = "sensor.master_bedroom_environmental_sensor_humidity"
 WINDOW_FAN = "switch.whole_house_fan"
 TICK = timedelta(seconds=30)
@@ -51,7 +52,7 @@ def _load() -> list[tuple[datetime, str, str]]:
         rows = [
             (datetime.fromisoformat(r["timestamp"]), r["entity"], r["state"])
             for r in csv.DictReader(f)
-            if r["entity"] in (BATH, BEDROOM, WINDOW_FAN)
+            if r["entity"] in (BATH, BEDROOM, WINDOW_FAN, RATE)
         ]
     return sorted(rows, key=lambda r: r[0])
 
@@ -65,6 +66,8 @@ def _event(entity: str, state: str):
         return None if value is None else HumiditySample(value)
     if entity == BEDROOM:
         return ReferenceSample(_number(state))
+    if entity == RATE:
+        return None  # the blueprint's Derivative helper: compared, never fed
     return PauseChanged(WINDOW_FAN, state == "on")
 
 
@@ -82,6 +85,8 @@ class Run:
 class Replay:
     runs: list[Run]
     statuses: list[tuple[datetime, object]]
+    # (time, recorded Derivative helper value, the core's rate) at each recorded rate row
+    rates: list[tuple[datetime, float, float | None]] = field(default_factory=list)
 
     def run_at(self, t: datetime) -> Run | None:
         """The run the fan was on for at `t`."""
@@ -93,12 +98,15 @@ def at(text: str) -> datetime:
     return datetime.fromisoformat(text).replace(tzinfo=TZ)
 
 
-def replay(start: str, end: str, tuning: Tuning | None = None) -> Replay:
+def replay(
+    start: str, end: str, tuning: Tuning | None = None, probe_rate: bool = False
+) -> Replay:
     tuning = tuning or Tuning()
     config = Config(has_reference=True, reference_name="the bedroom")
     t0, t_end = at(start), at(end)
     state = initial_state()
     runs: list[Run] = []
+    rates: list[tuple[datetime, float, float | None]] = []
     statuses: list[tuple[datetime, object]] = []
 
     def send(event, now):
@@ -136,10 +144,14 @@ def replay(start: str, end: str, tuning: Tuning | None = None) -> Replay:
             event = _event(entity, value)
             if event is not None:
                 send(event, ts)
+            elif probe_rate and entity == RATE and _number(value) is not None:
+                # Look at the core's rate at the moment the helper reported.
+                send(Tick(), ts)
+                rates.append((ts, _number(value), statuses[-1][1].rate))
             i += 1
         send(Tick(), now)
         now += TICK
-    return Replay(runs=runs, statuses=statuses)
+    return Replay(runs=runs, statuses=statuses, rates=rates)
 
 
 def summary(result: Replay) -> str:

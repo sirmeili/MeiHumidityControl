@@ -145,3 +145,15 @@ def test_dec_18_clean_single_shower():
     assert run.off is not None, msg
     assert run.off_decision.startswith("Off: settled"), msg
     assert run.alerts == [], msg
+
+
+def test_rate_tracks_the_recorded_derivative_helper():
+    # The core's rate mirrors the Home Assistant Derivative helper the blueprint
+    # used (5-minute window, %/min, 1-minute max sub-interval, 2 decimals). Fed
+    # the recorded bath humidity, it must match what that helper recorded.
+    result = replay("2026-12-17 04:20", "2026-12-27 23:59", probe_rate=True)
+    known = [(t, recorded, ours) for t, recorded, ours in result.rates if ours is not None]
+    off = [(t, recorded, ours) for t, recorded, ours in known if abs(recorded - ours) > 0.01]
+
+    assert len(known) >= 0.99 * len(result.rates)
+    assert len(off) <= 0.01 * len(known), off[:20]
