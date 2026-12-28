@@ -1,6 +1,6 @@
 {
   "name": "mei-humidity-control-card",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Dashboard card for meiHumidityControl, built into the integration's frontend folder",
   "type": "module",
