@@ -1,0 +1,55 @@
+name: Tests
+
+on:
+  push:
+    # Tags are tested by the release workflow, which calls this one.
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements_test.txt
+      - run: pytest
+
+  card:
+    # The built card is committed (HACS installs the integration folder as it is
+    # in the repo), so the build must reproduce it exactly.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: card
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: card/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Built card matches its source
+        run: git diff --exit-code -- ../custom_components/meihumiditycontrol/frontend/
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # No brands entry for meihumiditycontrol yet.
+          ignore: brands

@@ -1,0 +1,1193 @@
+/**
+ * @license
+ * Copyright 2019 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+const t$1=globalThis,e$2=t$1.ShadowRoot&&(void 0===t$1.ShadyCSS||t$1.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,s$2=Symbol(),o$3=new WeakMap;let n$2 = class n{constructor(t,e,o){if(this._$cssResult$=true,o!==s$2)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e;}get styleSheet(){let t=this.o;const s=this.t;if(e$2&&void 0===t){const e=void 0!==s&&1===s.length;e&&(t=o$3.get(s)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),e&&o$3.set(s,t));}return t}toString(){return this.cssText}};const r$2=t=>new n$2("string"==typeof t?t:t+"",void 0,s$2),i$3=(t,...e)=>{const o=1===t.length?t[0]:e.reduce((e,s,o)=>e+(t=>{if(true===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+t[o+1],t[0]);return new n$2(o,t,s$2)},S$1=(s,o)=>{if(e$2)s.adoptedStyleSheets=o.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const e of o){const o=document.createElement("style"),n=t$1.litNonce;void 0!==n&&o.setAttribute("nonce",n),o.textContent=e.cssText,s.appendChild(o);}},c$2=e$2?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const s of t.cssRules)e+=s.cssText;return r$2(e)})(t):t;
+
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */const{is:i$2,defineProperty:e$1,getOwnPropertyDescriptor:h$1,getOwnPropertyNames:r$1,getOwnPropertySymbols:o$2,getPrototypeOf:n$1}=Object,a$1=globalThis,c$1=a$1.trustedTypes,l$1=c$1?c$1.emptyScript:"",p$1=a$1.reactiveElementPolyfillSupport,d$1=(t,s)=>t,u$1={toAttribute(t,s){switch(s){case Boolean:t=t?l$1:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t);}return t},fromAttribute(t,s){let i=t;switch(s){case Boolean:i=null!==t;break;case Number:i=null===t?null:Number(t);break;case Object:case Array:try{i=JSON.parse(t);}catch(t){i=null;}}return i}},f$1=(t,s)=>!i$2(t,s),b$1={attribute:true,type:String,converter:u$1,reflect:false,useDefault:false,hasChanged:f$1};Symbol.metadata??=Symbol("metadata"),a$1.litPropertyMetadata??=new WeakMap;let y$1 = class y extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t);}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,s=b$1){if(s.state&&(s.attribute=false),this._$Ei(),this.prototype.hasOwnProperty(t)&&((s=Object.create(s)).wrapped=true),this.elementProperties.set(t,s),!s.noAccessor){const i=Symbol(),h=this.getPropertyDescriptor(t,i,s);void 0!==h&&e$1(this.prototype,t,h);}}static getPropertyDescriptor(t,s,i){const{get:e,set:r}=h$1(this.prototype,t)??{get(){return this[s]},set(t){this[s]=t;}};return {get:e,set(s){const h=e?.call(this);r?.call(this,s),this.requestUpdate(t,h,i);},configurable:true,enumerable:true}}static getPropertyOptions(t){return this.elementProperties.get(t)??b$1}static _$Ei(){if(this.hasOwnProperty(d$1("elementProperties")))return;const t=n$1(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties);}static finalize(){if(this.hasOwnProperty(d$1("finalized")))return;if(this.finalized=true,this._$Ei(),this.hasOwnProperty(d$1("properties"))){const t=this.properties,s=[...r$1(t),...o$2(t)];for(const i of s)this.createProperty(i,t[i]);}const t=this[Symbol.metadata];if(null!==t){const s=litPropertyMetadata.get(t);if(void 0!==s)for(const[t,i]of s)this.elementProperties.set(t,i);}this._$Eh=new Map;for(const[t,s]of this.elementProperties){const i=this._$Eu(t,s);void 0!==i&&this._$Eh.set(i,t);}this.elementStyles=this.finalizeStyles(this.styles);}static finalizeStyles(s){const i=[];if(Array.isArray(s)){const e=new Set(s.flat(1/0).reverse());for(const s of e)i.unshift(c$2(s));}else void 0!==s&&i.push(c$2(s));return i}static _$Eu(t,s){const i=s.attribute;return  false===i?void 0:"string"==typeof i?i:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=false,this.hasUpdated=false,this._$Em=null,this._$Ev();}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this));}addController(t){(this._$EO??=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&t.hostConnected?.();}removeController(t){this._$EO?.delete(t);}_$E_(){const t=new Map,s=this.constructor.elementProperties;for(const i of s.keys())this.hasOwnProperty(i)&&(t.set(i,this[i]),delete this[i]);t.size>0&&(this._$Ep=t);}createRenderRoot(){const t=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return S$1(t,this.constructor.elementStyles),t}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(true),this._$EO?.forEach(t=>t.hostConnected?.());}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.());}attributeChangedCallback(t,s,i){this._$AK(t,i);}_$ET(t,s){const i=this.constructor.elementProperties.get(t),e=this.constructor._$Eu(t,i);if(void 0!==e&&true===i.reflect){const h=(void 0!==i.converter?.toAttribute?i.converter:u$1).toAttribute(s,i.type);this._$Em=t,null==h?this.removeAttribute(e):this.setAttribute(e,h),this._$Em=null;}}_$AK(t,s){const i=this.constructor,e=i._$Eh.get(t);if(void 0!==e&&this._$Em!==e){const t=i.getPropertyOptions(e),h="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==t.converter?.fromAttribute?t.converter:u$1;this._$Em=e;const r=h.fromAttribute(s,t.type);this[e]=r??this._$Ej?.get(e)??r,this._$Em=null;}}requestUpdate(t,s,i,e=false,h){if(void 0!==t){const r=this.constructor;if(false===e&&(h=this[t]),i??=r.getPropertyOptions(t),!((i.hasChanged??f$1)(h,s)||i.useDefault&&i.reflect&&h===this._$Ej?.get(t)&&!this.hasAttribute(r._$Eu(t,i))))return;this.C(t,s,i);} false===this.isUpdatePending&&(this._$ES=this._$EP());}C(t,s,{useDefault:i,reflect:e,wrapped:h},r){i&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,r??s??this[t]),true!==h||void 0!==r)||(this._$AL.has(t)||(this.hasUpdated||i||(s=void 0),this._$AL.set(t,s)),true===e&&this._$Em!==t&&(this._$Eq??=new Set).add(t));}async _$EP(){this.isUpdatePending=true;try{await this._$ES;}catch(t){Promise.reject(t);}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(const[t,s]of this._$Ep)this[t]=s;this._$Ep=void 0;}const t=this.constructor.elementProperties;if(t.size>0)for(const[s,i]of t){const{wrapped:t}=i,e=this[s];true!==t||this._$AL.has(s)||void 0===e||this.C(s,void 0,i,e);}}let t=false;const s=this._$AL;try{t=this.shouldUpdate(s),t?(this.willUpdate(s),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(s)):this._$EM();}catch(s){throw t=false,this._$EM(),s}t&&this._$AE(s);}willUpdate(t){}_$AE(t){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=true,this.firstUpdated(t)),this.updated(t);}_$EM(){this._$AL=new Map,this.isUpdatePending=false;}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return  true}update(t){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM();}updated(t){}firstUpdated(t){}};y$1.elementStyles=[],y$1.shadowRootOptions={mode:"open"},y$1[d$1("elementProperties")]=new Map,y$1[d$1("finalized")]=new Map,p$1?.({ReactiveElement:y$1}),(a$1.reactiveElementVersions??=[]).push("2.1.2");
+
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+const t=globalThis,i$1=t=>t,s$1=t.trustedTypes,e=s$1?s$1.createPolicy("lit-html",{createHTML:t=>t}):void 0,h="$lit$",o$1=`lit$${Math.random().toFixed(9).slice(2)}$`,n="?"+o$1,r=`<${n}>`,l=document,c=()=>l.createComment(""),a=t=>null===t||"object"!=typeof t&&"function"!=typeof t,u=Array.isArray,d=t=>u(t)||"function"==typeof t?.[Symbol.iterator],f="[ \t\n\f\r]",v=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,_=/-->/g,m=/>/g,p=RegExp(`>|${f}(?:([^\\s"'>=/]+)(${f}*=${f}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),g=/'/g,$=/"/g,y=/^(?:script|style|textarea|title)$/i,x=t=>(i,...s)=>({_$litType$:t,strings:i,values:s}),b=x(1),w=x(2),E=Symbol.for("lit-noChange"),A=Symbol.for("lit-nothing"),C=new WeakMap,P=l.createTreeWalker(l,129);function V(t,i){if(!u(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==e?e.createHTML(i):i}const N=(t,i)=>{const s=t.length-1,e=[];let n,l=2===i?"<svg>":3===i?"<math>":"",c=v;for(let i=0;i<s;i++){const s=t[i];let a,u,d=-1,f=0;for(;f<s.length&&(c.lastIndex=f,u=c.exec(s),null!==u);)f=c.lastIndex,c===v?"!--"===u[1]?c=_:void 0!==u[1]?c=m:void 0!==u[2]?(y.test(u[2])&&(n=RegExp("</"+u[2],"g")),c=p):void 0!==u[3]&&(c=p):c===p?">"===u[0]?(c=n??v,d=-1):void 0===u[1]?d=-2:(d=c.lastIndex-u[2].length,a=u[1],c=void 0===u[3]?p:'"'===u[3]?$:g):c===$||c===g?c=p:c===_||c===m?c=v:(c=p,n=void 0);const x=c===p&&t[i+1].startsWith("/>")?" ":"";l+=c===v?s+r:d>=0?(e.push(a),s.slice(0,d)+h+s.slice(d)+o$1+x):s+o$1+(-2===d?i:x);}return [V(t,l+(t[s]||"<?>")+(2===i?"</svg>":3===i?"</math>":"")),e]};class S{constructor({strings:t,_$litType$:i},e){let r;this.parts=[];let l=0,a=0;const u=t.length-1,d=this.parts,[f,v]=N(t,i);if(this.el=S.createElement(f,e),P.currentNode=this.el.content,2===i||3===i){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes);}for(;null!==(r=P.nextNode())&&d.length<u;){if(1===r.nodeType){if(r.hasAttributes())for(const t of r.getAttributeNames())if(t.endsWith(h)){const i=v[a++],s=r.getAttribute(t).split(o$1),e=/([.?@])?(.*)/.exec(i);d.push({type:1,index:l,name:e[2],strings:s,ctor:"."===e[1]?I:"?"===e[1]?L:"@"===e[1]?z:H$1}),r.removeAttribute(t);}else t.startsWith(o$1)&&(d.push({type:6,index:l}),r.removeAttribute(t));if(y.test(r.tagName)){const t=r.textContent.split(o$1),i=t.length-1;if(i>0){r.textContent=s$1?s$1.emptyScript:"";for(let s=0;s<i;s++)r.append(t[s],c()),P.nextNode(),d.push({type:2,index:++l});r.append(t[i],c());}}}else if(8===r.nodeType)if(r.data===n)d.push({type:2,index:l});else {let t=-1;for(;-1!==(t=r.data.indexOf(o$1,t+1));)d.push({type:7,index:l}),t+=o$1.length-1;}l++;}}static createElement(t,i){const s=l.createElement("template");return s.innerHTML=t,s}}function M(t,i,s=t,e){if(i===E)return i;let h=void 0!==e?s._$Co?.[e]:s._$Cl;const o=a(i)?void 0:i._$litDirective$;return h?.constructor!==o&&(h?._$AO?.(false),void 0===o?h=void 0:(h=new o(t),h._$AT(t,s,e)),void 0!==e?(s._$Co??=[])[e]=h:s._$Cl=h),void 0!==h&&(i=M(t,h._$AS(t,i.values),h,e)),i}class R{constructor(t,i){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=i;}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:i},parts:s}=this._$AD,e=(t?.creationScope??l).importNode(i,true);P.currentNode=e;let h=P.nextNode(),o=0,n=0,r=s[0];for(;void 0!==r;){if(o===r.index){let i;2===r.type?i=new k(h,h.nextSibling,this,t):1===r.type?i=new r.ctor(h,r.name,r.strings,this,t):6===r.type&&(i=new Z(h,this,t)),this._$AV.push(i),r=s[++n];}o!==r?.index&&(h=P.nextNode(),o++);}return P.currentNode=l,e}p(t){let i=0;for(const s of this._$AV) void 0!==s&&(void 0!==s.strings?(s._$AI(t,s,i),i+=s.strings.length-2):s._$AI(t[i])),i++;}}class k{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,i,s,e){this.type=2,this._$AH=A,this._$AN=void 0,this._$AA=t,this._$AB=i,this._$AM=s,this.options=e,this._$Cv=e?.isConnected??true;}get parentNode(){let t=this._$AA.parentNode;const i=this._$AM;return void 0!==i&&11===t?.nodeType&&(t=i.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,i=this){t=M(this,t,i),a(t)?t===A||null==t||""===t?(this._$AH!==A&&this._$AR(),this._$AH=A):t!==this._$AH&&t!==E&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):d(t)?this.k(t):this._(t);}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t));}_(t){this._$AH!==A&&a(this._$AH)?this._$AA.nextSibling.data=t:this.T(l.createTextNode(t)),this._$AH=t;}$(t){const{values:i,_$litType$:s}=t,e="number"==typeof s?this._$AC(t):(void 0===s.el&&(s.el=S.createElement(V(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===e)this._$AH.p(i);else {const t=new R(e,this),s=t.u(this.options);t.p(i),this.T(s),this._$AH=t;}}_$AC(t){let i=C.get(t.strings);return void 0===i&&C.set(t.strings,i=new S(t)),i}k(t){u(this._$AH)||(this._$AH=[],this._$AR());const i=this._$AH;let s,e=0;for(const h of t)e===i.length?i.push(s=new k(this.O(c()),this.O(c()),this,this.options)):s=i[e],s._$AI(h),e++;e<i.length&&(this._$AR(s&&s._$AB.nextSibling,e),i.length=e);}_$AR(t=this._$AA.nextSibling,s){for(this._$AP?.(false,true,s);t!==this._$AB;){const s=i$1(t).nextSibling;i$1(t).remove(),t=s;}}setConnected(t){ void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t));}}let H$1 = class H{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,i,s,e,h){this.type=1,this._$AH=A,this._$AN=void 0,this.element=t,this.name=i,this._$AM=e,this.options=h,s.length>2||""!==s[0]||""!==s[1]?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=A;}_$AI(t,i=this,s,e){const h=this.strings;let o=false;if(void 0===h)t=M(this,t,i,0),o=!a(t)||t!==this._$AH&&t!==E,o&&(this._$AH=t);else {const e=t;let n,r;for(t=h[0],n=0;n<h.length-1;n++)r=M(this,e[s+n],i,n),r===E&&(r=this._$AH[n]),o||=!a(r)||r!==this._$AH[n],r===A?t=A:t!==A&&(t+=(r??"")+h[n+1]),this._$AH[n]=r;}o&&!e&&this.j(t);}j(t){t===A?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"");}};class I extends H$1{constructor(){super(...arguments),this.type=3;}j(t){this.element[this.name]=t===A?void 0:t;}}class L extends H$1{constructor(){super(...arguments),this.type=4;}j(t){this.element.toggleAttribute(this.name,!!t&&t!==A);}}class z extends H$1{constructor(t,i,s,e,h){super(t,i,s,e,h),this.type=5;}_$AI(t,i=this){if((t=M(this,t,i,0)??A)===E)return;const s=this._$AH,e=t===A&&s!==A||t.capture!==s.capture||t.once!==s.once||t.passive!==s.passive,h=t!==A&&(s===A||e);e&&this.element.removeEventListener(this.name,this,s),h&&this.element.addEventListener(this.name,this,t),this._$AH=t;}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t);}}class Z{constructor(t,i,s){this.element=t,this.type=6,this._$AN=void 0,this._$AM=i,this.options=s;}get _$AU(){return this._$AM._$AU}_$AI(t){M(this,t);}}const B=t.litHtmlPolyfillSupport;B?.(S,k),(t.litHtmlVersions??=[]).push("3.3.3");const D=(t,i,s)=>{const e=s?.renderBefore??i;let h=e._$litPart$;if(void 0===h){const t=s?.renderBefore??null;e._$litPart$=h=new k(i.insertBefore(c(),t),t,void 0,s??{});}return h._$AI(t),h};
+
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */const s=globalThis;class i extends y$1{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0;}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const r=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=D(r,this.renderRoot,this.renderOptions);}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(true);}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(false);}render(){return E}}i._$litElement$=true,i["finalized"]=true,s.litElementHydrateSupport?.({LitElement:i});const o=s.litElementPolyfillSupport;o?.({LitElement:i});(s.litElementVersions??=[]).push("4.2.2");
+
+// Reading a helper's status entity: finding it from the device, and what the
+// card says about it. Shared by every layout.
+const DOMAIN = "meihumiditycontrol";
+const CARD_TYPE = "mei-humidity-control-card";
+/** Status values that mean a run is going (the fan is being managed). */
+const RUN_STATUSES = ["manual", "shower", "humid", "not_clearing"];
+/** The card greys out when a run's status has not been updated for this long. */
+const STALE_AFTER_MS = 10 * 60 * 1000;
+const STATUS_LABELS = {
+    idle: "Idle",
+    manual: "Manual",
+    shower: "Shower",
+    humid: "Humid",
+    not_clearing: "Not clearing",
+    hands_off: "Hands off",
+};
+/** The entity of `device` with the given translation key (e.g. "status"). */
+function findEntity(hass, deviceId, translationKey) {
+    if (!deviceId)
+        return undefined;
+    return Object.values(hass.entities ?? {}).find((e) => e.device_id === deviceId &&
+        e.platform === DOMAIN &&
+        e.translation_key === translationKey)?.entity_id;
+}
+/** The first Humidity control helper's device, for the card picker's preview. */
+function firstDevice(hass) {
+    return Object.values(hass.entities ?? {}).find((e) => e.platform === DOMAIN && e.translation_key === "status" && e.device_id)?.device_id ?? undefined;
+}
+function deviceName(hass, deviceId) {
+    const device = hass.devices?.[deviceId];
+    return device?.name_by_user || device?.name || "Humidity control";
+}
+function time$1(value) {
+    if (typeof value !== "string" && typeof value !== "number")
+        return undefined;
+    const t = typeof value === "number" ? value : Date.parse(value);
+    return Number.isNaN(t) ? undefined : t;
+}
+function number$1(value) {
+    return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+/** "7 min", "1 h 32 min". */
+function minutes(ms) {
+    const total = Math.max(0, Math.round(ms / 60000));
+    if (total < 60)
+        return `${total} min`;
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    return m ? `${h} h ${m} min` : `${h} h`;
+}
+function readStatus(state, now) {
+    if (!state || state.state === "unavailable" || state.state === "unknown") {
+        return {
+            value: "unavailable",
+            label: "Unavailable",
+            running: false,
+            greyed: true,
+            referencePaused: false,
+            referencePausedBy: [],
+            attributes: {},
+        };
+    }
+    const a = state.attributes;
+    const value = state.state;
+    const running = RUN_STATUSES.includes(value);
+    const updatedAt = time$1(a.updated_at);
+    const stale = running && updatedAt !== undefined && now - updatedAt > STALE_AFTER_MS;
+    const humidityGone = a.humidity_available === false;
+    let timeText;
+    const endsBy = time$1(a.ends_by);
+    const startedAt = time$1(a.started_at);
+    if ((value === "manual" || value === "not_clearing") && endsBy !== undefined) {
+        timeText = `off in ${minutes(endsBy - now)}`;
+    }
+    else if (running && startedAt !== undefined) {
+        timeText = minutes(now - startedAt);
+    }
+    return {
+        value,
+        label: STATUS_LABELS[value] ?? value,
+        running,
+        greyed: stale || humidityGone,
+        greyedBecause: humidityGone
+            ? "humidity unavailable"
+            : stale && updatedAt !== undefined
+                ? `no data for ${minutes(now - updatedAt)}`
+                : undefined,
+        humidity: humidityGone ? undefined : number$1(a.humidity),
+        referencePaused: a.reference_paused === true,
+        referencePausedBy: Array.isArray(a.reference_paused_by)
+            ? a.reference_paused_by.filter((n) => typeof n === "string")
+            : [],
+        fanOn: typeof a.fan_on === "boolean" ? a.fan_on : undefined,
+        timeText,
+        attributes: a,
+    };
+}
+/** The one line the line layout shows, e.g. "Shower · 82% · 18 min". Greyed, it
+ * says why instead of the figures. The reference-paused note comes before the
+ * time, so a narrow card cuts the time rather than the note. */
+function statusLine(view) {
+    const parts = [view.label];
+    if (view.greyedBecause) {
+        parts.push(view.greyedBecause);
+    }
+    else if (view.humidity !== undefined) {
+        parts.push(`${Math.round(view.humidity)}%`);
+    }
+    if (view.referencePaused)
+        parts.push(pausedNote(view));
+    if (!view.greyed && view.timeText)
+        parts.push(view.timeText);
+    return parts.join(" · ");
+}
+/** "Bedroom humidity" -> "Bedroom": the card's labels are short. */
+function shortName(friendly, entityId) {
+    const name = typeof friendly === "string" && friendly ? friendly : entityId.split(".")[1];
+    return name.replace(/[ _]humidity$/i, "") || name;
+}
+/** The reference sensor's short name, from the status's `reference_sensor`. */
+function referenceName(hass, view) {
+    const id = view.attributes.reference_sensor;
+    if (typeof id !== "string" || !id)
+        return undefined;
+    return shortName(hass.states[id]?.attributes.friendly_name, id);
+}
+const PAUSED_NOTE = "comparison paused";
+/** "comparison paused · Window fan on": the note while the reference is paused. */
+function pausedNote(view) {
+    return view.referencePausedBy.length
+        ? `${PAUSED_NOTE} · ${view.referencePausedBy.join(", ")} on`
+        : PAUSED_NOTE;
+}
+
+// The controls for the helper's current state (spec story 82): Stop and +15 min
+// while running, Run (labelled with the manual run time) while idle, and Resume
+// plus Turn off (if the fan is on) while hands off. Each presses one of the
+// helper's own entities, found on its device by translation key.
+/** The helper's Manual run time number entity, whose value labels the Run button. */
+function manualRunTimeEntity(hass, deviceId) {
+    return findEntity(hass, deviceId, "manual_run_time");
+}
+function manualRunTime(hass, deviceId) {
+    const id = manualRunTimeEntity(hass, deviceId);
+    const value = id ? Number(hass.states[id]?.state) : NaN;
+    return Number.isFinite(value) ? value : undefined;
+}
+function controlsFor(view, hass, deviceId) {
+    const entity = (key) => findEntity(hass, deviceId, key);
+    const press = (key, label, title) => {
+        const entityId = entity(key);
+        return entityId ? [{ label, title, domain: "button", service: "press", entityId }] : [];
+    };
+    if (view.running) {
+        return [
+            ...press("stop", "Stop", "End the run and turn the fan off"),
+            ...press("extend", "+15 min", "Keep the fan running 15 minutes longer"),
+        ];
+    }
+    if (view.value === "idle") {
+        const minutes = manualRunTime(hass, deviceId);
+        return press("run", minutes === undefined ? "Run" : `Run ${minutes} min`, "Run the fan for the manual run time");
+    }
+    if (view.value === "hands_off") {
+        const automatic = entity("automatic_control");
+        return [
+            ...(automatic
+                ? [{
+                        label: "Resume",
+                        title: "Turn Automatic control back on",
+                        domain: "switch",
+                        service: "turn_on",
+                        entityId: automatic,
+                    }]
+                : []),
+            ...(view.fanOn ? press("stop", "Turn off", "Turn the fan off") : []),
+        ];
+    }
+    return [];
+}
+
+// The line layout: a tile with the fan icon, the helper's name and one line
+// saying what it is doing and why.
+const fanIcon = (spinning, size) => b `
+  <svg
+    width=${size}
+    height=${size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="var(--mhc-color)"
+    stroke-width="2"
+    stroke-linecap="round"
+    aria-hidden="true"
+  >
+    ${w `<g class=${spinning ? "spin" : ""}>
+      <circle cx="12" cy="12" r="2"></circle>
+      <path d="M12 10c0-4 1-7 4-7s2 4-2 7"></path>
+      <path d="M13.7 13c3.5 2 5.6 4.3 4.1 6.9s-4.5-.4-4.9-4.9"></path>
+      <path d="M10.3 13c-3.5 2-6.5 2.7-8 .1s2.4-3.8 6.5-2"></path>
+    </g>`}
+  </svg>
+`;
+function renderLine(name, view) {
+    return b `
+    <div class="line">
+      <div class="icon">${fanIcon(view.running && !view.greyed, 24)}</div>
+      <div class="text">
+        <div class="name">${name}</div>
+        <div class="status" title=${statusLine(view)}>${statusLine(view)}</div>
+      </div>
+    </div>
+  `;
+}
+const lineStyles = i$3 `
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    min-height: 40px;
+  }
+  .icon {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--mhc-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .name {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    color: var(--primary-text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .status {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--secondary-text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  :host([greyed]) .text {
+    opacity: 0.6;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .spin {
+    animation: spin 2.4s linear infinite;
+    transform-origin: 12px 12px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spin {
+      animation: none;
+    }
+  }
+`;
+
+// The gauge layout: the bathroom's humidity on a bar against the reference and
+// where the run stops, with the controls for the current state at the bottom.
+function num(value) {
+    return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+function at(value) {
+    if (typeof value !== "string")
+        return undefined;
+    const t = Date.parse(value);
+    return Number.isNaN(t) ? undefined : t;
+}
+/** "18m", "62m": minutes only, to keep the chip short. */
+function short(ms) {
+    return `${Math.max(0, Math.round(ms / 60000))}m`;
+}
+const pct = (v) => `${Math.round(v)}%`;
+/** The chip: the status, with the time left in a manual run or the run's time so far.
+ * Not clearing reads "Alert 62m" (the mockup's), short enough to leave the name room. */
+function chip(view, now) {
+    if (view.greyed || !view.running)
+        return view.label;
+    const a = view.attributes;
+    const endsBy = at(a.ends_by);
+    const startedAt = at(a.started_at);
+    if (view.value === "manual" && endsBy !== undefined)
+        return `${view.label} ${short(endsBy - now)}`;
+    const label = view.value === "not_clearing" ? "Alert" : view.label;
+    if (startedAt !== undefined)
+        return `${label} ${short(now - startedAt)}`;
+    return view.label;
+}
+function renderGauge(name, view, ctx) {
+    const now = Date.now();
+    const a = view.attributes;
+    const humidity = view.humidity;
+    const reference = num(a.reference_humidity);
+    const stop = num(a.stop_target);
+    const peak = num(a.peak_humidity);
+    // Without a reference, the run's peak is the other landmark.
+    const mark = reference ?? (view.running ? peak : undefined);
+    const markLabel = reference !== undefined ? (referenceName(ctx.hass, view) ?? "Reference") : "Peak";
+    const values = [humidity, mark, stop].filter((v) => v !== undefined);
+    const lo = Math.max(0, Math.min(40, Math.floor(Math.min(...values, 100) - 5)));
+    const hi = Math.min(100, Math.max(90, Math.ceil(Math.max(...values, 0) + 5)));
+    const x = (v) => `${(Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 100).toFixed(1)}%`;
+    let note = "";
+    if (view.greyedBecause)
+        note = view.greyedBecause;
+    else if (view.referencePaused)
+        note = pausedNote(view);
+    else if (humidity !== undefined && reference !== undefined) {
+        const gap = Math.round(humidity - reference);
+        note = `${gap >= 0 ? "+" : "−"}${Math.abs(gap)} vs ${markLabel}`;
+    }
+    else if (view.running && peak !== undefined)
+        note = `peak ${pct(peak)}`;
+    return b `
+    <div class="gauge">
+      <div class="head">
+        <div class="who">
+          ${fanIcon(view.running && !view.greyed, 20)}
+          <span class="name">${name}</span>
+        </div>
+        <span class="chip">${chip(view, now)}</span>
+      </div>
+      <div class="body">
+        <div class="reading">
+          <span class="big">${humidity === undefined ? "—" : pct(humidity)}</span>
+          <span class="note" title=${note}>${note}</span>
+        </div>
+        <div class="bar" role="img" aria-label=${barLabel(humidity, mark, markLabel, stop)}>
+          ${humidity === undefined ? A : b `<div class="fill" style="width:${x(humidity)}"></div>`}
+          ${mark === undefined
+        ? A
+        : b `<div class="tick mark ${view.referencePaused ? "paused" : ""}" style="left:${x(mark)}"></div>`}
+          ${stop === undefined ? A : b `<div class="tick stop" style="left:${x(stop)}"></div>`}
+        </div>
+        <div class="legend">
+          <span>${mark === undefined ? "" : `${markLabel} ${pct(mark)}`}</span>
+          <span class="off">${stop === undefined ? "" : `Off at ${pct(stop)}`}</span>
+        </div>
+      </div>
+      ${ctx.controls.length
+        ? b `<div class="controls">
+            ${ctx.controls.map((c) => b `<button
+                type="button"
+                title=${c.title}
+                @click=${(e) => {
+            e.stopPropagation();
+            ctx.call(c);
+        }}
+              >
+                ${c.label}
+              </button>`)}
+          </div>`
+        : A}
+    </div>
+  `;
+}
+function barLabel(humidity, mark, markLabel, stop) {
+    const parts = [humidity === undefined ? "Humidity unknown" : `Humidity ${pct(humidity)}`];
+    if (mark !== undefined)
+        parts.push(`${markLabel.toLowerCase()} ${pct(mark)}`);
+    if (stop !== undefined)
+        parts.push(`off at ${pct(stop)}`);
+    return parts.join(", ");
+}
+const gaugeStyles = i$3 `
+  .gauge {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    box-sizing: border-box;
+    height: 100%;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .who svg {
+    flex: none;
+  }
+  .gauge .name {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--primary-text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chip {
+    flex: none;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--mhc-soft);
+    color: var(--mhc-text);
+    white-space: nowrap;
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .reading {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .big {
+    flex: none;
+    font-size: 28px;
+    line-height: 32px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--primary-text-color);
+  }
+  .note {
+    min-width: 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--secondary-text-color);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .bar {
+    position: relative;
+    height: 8px;
+    border-radius: 4px;
+    margin-top: 4px;
+    background: color-mix(in srgb, var(--primary-text-color) 12%, transparent);
+  }
+  .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 4px;
+    background: var(--mhc-color);
+  }
+  .tick {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+  }
+  .tick.mark {
+    background: var(--primary-text-color);
+  }
+  .tick.mark.paused {
+    opacity: 0.35;
+  }
+  .tick.stop {
+    background: var(--success-color, #43a047);
+  }
+  .legend {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--secondary-text-color);
+  }
+  .legend .off {
+    color: var(--success-color, #43a047);
+  }
+  :host([greyed]) .body,
+  :host([greyed]) .who .name {
+    opacity: 0.6;
+  }
+  .controls {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+  }
+  .controls button {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
+    background: var(--secondary-background-color, transparent);
+    color: var(--primary-text-color);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .controls button:hover {
+    background: color-mix(in srgb, var(--mhc-color) 15%, var(--secondary-background-color, transparent));
+  }
+  .controls button:focus-visible {
+    outline: 2px solid var(--mhc-color);
+    outline-offset: 1px;
+  }
+`;
+
+// The graph layout: the helper's name and status, the humidity now, and a small
+// graph of the last 60 minutes of humidity and reference from Home Assistant's
+// history, with the current run shaded and the stop line drawn.
+const GRAPH_MINUTES = 60;
+const WINDOW_MS = GRAPH_MINUTES * 60 * 1000;
+/** The graph's drawing box; the SVG stretches it to the card's width. */
+const W = 240;
+const H = 64;
+/** The humidity scale spans at least this many points, so a quiet hour
+ * doesn't look like a storm. */
+const MIN_SPAN = 20;
+function number(state) {
+    if (state === undefined)
+        return undefined;
+    const v = Number.parseFloat(state);
+    return Number.isFinite(v) ? v : undefined;
+}
+function time(value) {
+    if (typeof value !== "string")
+        return undefined;
+    const t = Date.parse(value);
+    return Number.isNaN(t) ? undefined : t;
+}
+function attr(view, name, kind) {
+    const v = view.attributes[name];
+    return typeof v === kind ? v : undefined;
+}
+/** A sensor's history as points; non-numbers (unavailable) break the line. */
+function toPoints(states) {
+    return (states ?? []).map((s) => {
+        const v = number(s.s);
+        const t = (s.lu ?? s.lc ?? 0) * 1000;
+        return v === undefined ? null : { t, v };
+    });
+}
+/** Keeps one sensor's series: the history read once, then the live state
+ * appended whenever the card renders with a newer one. */
+class Series {
+    constructor() {
+        this.points = [];
+        this.lastT = 0;
+    }
+    set(history) {
+        const end = Math.max(0, ...history.map((p) => p?.t ?? 0));
+        const live = this.points.filter((p) => p !== null && p.t > end);
+        this.points = [...history, ...live];
+        this.lastT = Math.max(this.lastT, ...this.points.map((p) => p?.t ?? 0));
+    }
+    push(hass, entityId) {
+        const state = hass.states[entityId];
+        const t = time(state?.last_updated);
+        if (!state || t === undefined || t <= this.lastT)
+            return;
+        this.lastT = t;
+        const v = number(state.state);
+        this.points.push(v === undefined ? null : { t, v });
+    }
+    trim(from) {
+        // Keep the last point before the window: the line starts at its value.
+        let first = 0;
+        for (let i = 0; i < this.points.length; i++) {
+            const p = this.points[i];
+            if (p && p.t <= from)
+                first = i;
+        }
+        this.points = this.points.slice(first);
+    }
+}
+class MeiHumidityControlGraph extends i {
+    constructor() {
+        super(...arguments);
+        this.name = "";
+        this._humidity = new Series();
+        this._reference = new Series();
+    }
+    get _ids() {
+        if (!this.view)
+            return [undefined, undefined];
+        return [
+            attr(this.view, "humidity_sensor", "string"),
+            attr(this.view, "reference_sensor", "string"),
+        ];
+    }
+    willUpdate(changed) {
+        if (!this.hass || !changed.has("hass") && !changed.has("view"))
+            return;
+        const [humidity, reference] = this._ids;
+        const key = `${humidity ?? ""}|${reference ?? ""}`;
+        if (key !== this._readFor) {
+            this._readFor = key;
+            this._humidity = new Series();
+            this._reference = new Series();
+            void this._readHistory(key, humidity, reference);
+        }
+        if (humidity)
+            this._humidity.push(this.hass, humidity);
+        if (reference)
+            this._reference.push(this.hass, reference);
+    }
+    async _readHistory(key, humidity, reference) {
+        const ids = [humidity, reference].filter((id) => !!id);
+        if (!ids.length || !this.hass)
+            return;
+        const now = Date.now();
+        try {
+            const history = await this.hass.callWS({
+                type: "history/history_during_period",
+                start_time: new Date(now - WINDOW_MS).toISOString(),
+                end_time: new Date(now).toISOString(),
+                entity_ids: ids,
+                minimal_response: true,
+                no_attributes: true,
+                significant_changes_only: false,
+            });
+            if (key !== this._readFor)
+                return; // the sensors changed meanwhile
+            if (humidity)
+                this._humidity.set(toPoints(history[humidity]));
+            if (reference)
+                this._reference.set(toPoints(history[reference]));
+            this.requestUpdate();
+        }
+        catch (err) {
+            // No recorder, or no access: the graph fills from live states instead.
+            console.warn("mei-humidity-control-card: could not read history", err);
+        }
+    }
+    render() {
+        const view = this.view;
+        if (!view || !this.hass)
+            return A;
+        const now = Date.now();
+        const from = now - WINDOW_MS;
+        this._humidity.trim(from);
+        this._reference.trim(from);
+        const [humidityId, referenceId] = this._ids;
+        const sensorNow = humidityId ? number(this.hass.states[humidityId]?.state) : undefined;
+        const humidity = view.greyedBecause === "humidity unavailable" ? undefined : (view.humidity ?? sensorNow);
+        const stop = view.running ? attr(view, "stop_target", "number") : undefined;
+        const startedAt = view.running ? time(view.attributes.started_at) : undefined;
+        const referenceName = referenceId
+            ? shortName(this.hass.states[referenceId]?.attributes.friendly_name, referenceId)
+            : undefined;
+        // The humidity scale: everything drawn, padded, at least MIN_SPAN tall.
+        const values = [
+            ...this._humidity.points,
+            ...this._reference.points,
+        ].flatMap((p) => (p ? [p.v] : []));
+        if (stop !== undefined)
+            values.push(stop);
+        if (humidity !== undefined)
+            values.push(humidity);
+        let lo = values.length ? Math.min(...values) - 3 : 40;
+        let hi = values.length ? Math.max(...values) + 3 : 90;
+        if (hi - lo < MIN_SPAN) {
+            const mid = (hi + lo) / 2;
+            lo = mid - MIN_SPAN / 2;
+            hi = mid + MIN_SPAN / 2;
+        }
+        const x = (t) => (Math.max(0, Math.min(1, (t - from) / WINDOW_MS)) * W).toFixed(1);
+        const y = (v) => (H - ((v - lo) / (hi - lo)) * H).toFixed(1);
+        const runX = startedAt !== undefined ? Number(x(startedAt)) : undefined;
+        const subtitle = this._subtitle(view, referenceName, humidity);
+        const label = view.running && startedAt !== undefined
+            ? `${view.label} · ${minutes(now - startedAt)}`
+            : view.label;
+        return b `
+      <div class="graph" title=${attr(view, "last_decision", "string") ?? ""}>
+        <div class="head">
+          <div class="who">
+            <div class="name">${this.name}</div>
+            <div class="state">${label}</div>
+          </div>
+          <div class="now">
+            <div class="value">${humidity === undefined ? "–" : `${Math.round(humidity)}%`}</div>
+            <div class="sub" title=${subtitle}>${subtitle}</div>
+          </div>
+        </div>
+        <svg
+          viewBox="0 0 ${W} ${H}"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label=${`${this.name} humidity over the last hour${humidity === undefined ? "" : `, now ${Math.round(humidity)} percent`}`}
+        >
+          ${runX !== undefined
+            ? w `<rect class="run" x=${runX} y="0" width=${W - runX} height=${H}></rect>`
+            : A}
+          ${stop !== undefined
+            ? w `<line class="stop" x1="0" x2=${W} y1=${y(stop)} y2=${y(stop)}></line>`
+            : A}
+          ${paths(this._reference.points, now, x, y).map((d) => w `<path class="reference ${view.referencePaused ? "paused" : ""}" d=${d}></path>`)}
+          ${paths(this._humidity.points, now, x, y).map((d) => w `<path class="humidity" d=${d}></path>`)}
+        </svg>
+        <div class="legend">
+          <span>−${GRAPH_MINUTES} min</span>
+          <span class="keys">
+            ${referenceName ? b `<span class="key-reference">— ${referenceName}</span>` : A}
+            ${stop !== undefined
+            ? b `<span class="key-stop">- - stop at ${Math.round(stop)}%</span>`
+            : A}
+          </span>
+          <span>now</span>
+        </div>
+      </div>
+    `;
+    }
+    /** The small line under the humidity: why greyed, the paused note, when it
+     * goes off, the peak, or how it compares with the reference. */
+    _subtitle(view, referenceName, humidity) {
+        if (view.greyedBecause)
+            return view.greyedBecause;
+        if (view.referencePaused)
+            return pausedNote(view);
+        if (view.value === "manual" || view.value === "not_clearing")
+            return view.timeText ?? "";
+        const peak = attr(view, "peak_humidity", "number");
+        if (view.running && peak !== undefined)
+            return `peak ${Math.round(peak)}%`;
+        const reference = attr(view, "reference_humidity", "number");
+        if (reference !== undefined && humidity !== undefined && referenceName) {
+            const gap = Math.round(humidity - reference);
+            return `${gap >= 0 ? "+" : ""}${gap} vs ${referenceName}`;
+        }
+        return "";
+    }
+}
+MeiHumidityControlGraph.properties = {
+    hass: { attribute: false },
+    view: { attribute: false },
+    name: {},
+};
+MeiHumidityControlGraph.styles = i$3 `
+    :host {
+      display: block;
+      height: 100%;
+    }
+    .graph {
+      height: 100%;
+      box-sizing: border-box;
+      padding: 12px 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .who {
+      /* The name and status keep their room; a long subtitle (the paused note)
+         is cut instead, with the whole of it in its tooltip. */
+      flex: 0 0 auto;
+      max-width: 75%;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .name {
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 20px;
+      color: var(--primary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .state {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 16px;
+      color: var(--mhc-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .now {
+      flex: 0 100 auto;
+      min-width: 0;
+      text-align: right;
+    }
+    .value {
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 26px;
+      color: var(--primary-text-color);
+    }
+    .sub {
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--secondary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      flex: 1;
+      min-height: 48px;
+      overflow: visible;
+    }
+    .run {
+      fill: var(--mhc-soft);
+    }
+    .stop {
+      stroke: var(--mhc-stop-color, var(--success-color, #43a047));
+      stroke-width: 1;
+      stroke-dasharray: 4 4;
+      vector-effect: non-scaling-stroke;
+    }
+    path {
+      fill: none;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      vector-effect: non-scaling-stroke;
+    }
+    .reference {
+      stroke: var(--secondary-text-color);
+      stroke-width: 1.5;
+    }
+    .reference.paused {
+      stroke-dasharray: 2 3;
+      opacity: 0.6;
+    }
+    .humidity {
+      stroke: var(--mhc-color);
+      stroke-width: 2.5;
+    }
+    .legend {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--secondary-text-color);
+      white-space: nowrap;
+    }
+    .keys {
+      min-width: 0;
+      display: flex;
+      gap: 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .key-stop {
+      color: var(--mhc-stop-color, var(--success-color, #43a047));
+    }
+    :host([greyed]) .graph {
+      opacity: 0.6;
+    }
+  `;
+/** The series as SVG paths: straight between readings, the last one carried on
+ * to now; a gap (unavailable) breaks the line. */
+function paths(points, now, x, y) {
+    const out = [];
+    let d = "";
+    for (const p of points) {
+        if (!p) {
+            if (d)
+                out.push(d);
+            d = "";
+        }
+        else {
+            d += `${d ? " L" : "M"}${x(p.t)},${y(p.v)}`;
+        }
+    }
+    if (d)
+        out.push(`${d} H${x(now)}`);
+    return out;
+}
+if (!customElements.get("mei-humidity-control-graph")) {
+    customElements.define("mei-humidity-control-graph", MeiHumidityControlGraph);
+}
+function renderGraph(name, view, hass) {
+    return b `<mei-humidity-control-graph
+    .hass=${hass}
+    .view=${view}
+    .name=${name}
+    ?greyed=${view.greyed}
+  ></mei-humidity-control-graph>`;
+}
+
+/** The layouts the card can show; the editor offers these. `rows` is the card's
+ * height in dashboard grid rows. */
+const LAYOUTS = {
+    line: { label: "Line", render: renderLine, rows: 1 },
+    gauge: { label: "Gauge", render: renderGauge, rows: 3 },
+    graph: {
+        label: "Graph (last hour)",
+        render: (name, view, ctx) => renderGraph(name, view, ctx.hass),
+        rows: 3,
+    },
+};
+const DEFAULT_LAYOUT = "line";
+
+// The card's visual editor: the helper's device and the layout, nothing else.
+const LABELS = {
+    device: "Humidity control device",
+    layout: "Layout",
+};
+const schema = () => [
+    { name: "device", required: true, selector: { device: { integration: DOMAIN } } },
+    {
+        name: "layout",
+        required: true,
+        selector: {
+            select: {
+                mode: "dropdown",
+                options: Object.entries(LAYOUTS).map(([value, { label }]) => ({ value, label })),
+            },
+        },
+    },
+];
+/** ha-form is loaded lazily by the frontend; loading an entities card's editor
+ * defines it. */
+async function loadHaForm() {
+    if (customElements.get("ha-form"))
+        return;
+    const helpers = await window.loadCardHelpers?.();
+    const card = await helpers?.createCardElement({ type: "entities", entities: [] });
+    await card?.constructor?.getConfigElement?.();
+}
+class MeiHumidityControlCardEditor extends i {
+    connectedCallback() {
+        super.connectedCallback();
+        loadHaForm().then(() => this.requestUpdate());
+    }
+    setConfig(config) {
+        this._config = config;
+    }
+    render() {
+        if (!this.hass || !this._config)
+            return A;
+        return b `
+      <ha-form
+        .hass=${this.hass}
+        .data=${{ layout: DEFAULT_LAYOUT, ...this._config }}
+        .schema=${schema()}
+        .computeLabel=${(s) => LABELS[s.name] ?? s.name}
+        @value-changed=${this._changed}
+      ></ha-form>
+    `;
+    }
+    _changed(ev) {
+        ev.stopPropagation();
+        const config = { ...this._config, ...ev.detail.value };
+        this._config = config;
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+    }
+}
+MeiHumidityControlCardEditor.properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+};
+if (!customElements.get(`${CARD_TYPE}-editor`)) {
+    customElements.define(`${CARD_TYPE}-editor`, MeiHumidityControlCardEditor);
+}
+
+// One colour per status, from the theme's colour variables. They are spaced in
+// lightness as well as hue (OKLCH L with the default theme colours: manual 0.84,
+// shower 0.76, idle 0.70, not clearing 0.58, humid 0.55, hands off 0.48), so they
+// stay apart for colour-blind viewers. `--mhc-color` is the state's colour,
+// `--mhc-soft` its tint behind the icon. Override `--mhc-<status>-color` in a theme
+// to change one.
+//
+// Text in the state's colour uses `--mhc-text`: the colour mixed half and half
+// with the theme's text colour. The light colours (amber, the shower blue) are
+// unreadable as text on white on their own (about 1.6:1 and 2.1:1); mixed, every
+// state is at least 4.9:1 on white and 6.1:1 on the dark card, while keeping its
+// hue. Fills, ticks and icons keep `--mhc-color`.
+const statusColors = i$3 `
+  :host {
+    --mhc-color: var(--mhc-idle-color, var(--grey-color, #9e9e9e));
+  }
+  :host([status="manual"]) {
+    --mhc-color: var(--mhc-manual-color, var(--amber-color, #ffc107));
+  }
+  :host([status="shower"]) {
+    --mhc-color: var(
+      --mhc-shower-color,
+      color-mix(in oklab, var(--blue-color, #2196f3) 70%, white)
+    );
+  }
+  :host([status="not_clearing"]) {
+    --mhc-color: var(
+      --mhc-not-clearing-color,
+      color-mix(in oklab, var(--red-color, #f44336) 90%, black)
+    );
+  }
+  :host([status="humid"]) {
+    --mhc-color: var(
+      --mhc-humid-color,
+      color-mix(in oklab, var(--teal-color, #009688) 90%, black)
+    );
+  }
+  :host([status="hands_off"]) {
+    --mhc-color: var(--mhc-hands-off-color, var(--deep-purple-color, #6e41ab));
+  }
+  :host([greyed]) {
+    --mhc-color: var(--disabled-text-color, #bdbdbd);
+  }
+  :host {
+    --mhc-soft: color-mix(in srgb, var(--mhc-color) 20%, transparent);
+    --mhc-text: color-mix(in oklab, var(--mhc-color) 50%, var(--primary-text-color));
+  }
+`;
+
+// custom:mei-humidity-control-card: one card per Humidity control helper,
+// configured with the helper's device and a layout. It finds the helper's
+// entities itself from the device.
+const TICK_MS = 30 * 1000;
+class MeiHumidityControlCard extends i {
+    static getConfigElement() {
+        return document.createElement(`${CARD_TYPE}-editor`);
+    }
+    static getStubConfig(hass) {
+        return { type: `custom:${CARD_TYPE}`, device: firstDevice(hass), layout: DEFAULT_LAYOUT };
+    }
+    setConfig(config) {
+        if (!config)
+            throw new Error("Invalid configuration");
+        if (config.layout && !(config.layout in LAYOUTS)) {
+            throw new Error(`Unknown layout: ${config.layout}`);
+        }
+        this._config = config;
+    }
+    get _layout() {
+        return LAYOUTS[this._config?.layout ?? DEFAULT_LAYOUT];
+    }
+    getCardSize() {
+        return this._layout.rows;
+    }
+    getGridOptions() {
+        const rows = this._layout.rows;
+        return { columns: 6, rows, min_columns: 4, min_rows: rows };
+    }
+    connectedCallback() {
+        super.connectedCallback();
+        // Times in the text ("18 min") and staleness move on without a state change.
+        this._timer = window.setInterval(() => this.requestUpdate(), TICK_MS);
+    }
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        window.clearInterval(this._timer);
+    }
+    get _statusEntity() {
+        return this.hass ? findEntity(this.hass, this._config?.device, "status") : undefined;
+    }
+    shouldUpdate(changed) {
+        if (!changed.has("hass") || changed.size > 1)
+            return true;
+        const old = changed.get("hass");
+        const id = this._statusEntity;
+        const device = this._config?.device;
+        return (!old ||
+            !id ||
+            old.states[id] !== this.hass.states[id] ||
+            // The Run button's label follows the manual run time.
+            this._manualRunTimeChanged(old) ||
+            (device !== undefined && old.devices?.[device] !== this.hass.devices?.[device]));
+    }
+    render() {
+        if (!this._config || !this.hass)
+            return A;
+        const id = this._statusEntity;
+        if (!id) {
+            this.removeAttribute("status");
+            return b `<ha-card><div class="hint">
+        Choose a Humidity control device in the card's settings.
+      </div></ha-card>`;
+        }
+        const view = readStatus(this.hass.states[id], Date.now());
+        this.setAttribute("status", view.value);
+        this.toggleAttribute("greyed", view.greyed);
+        const device = this._config.device;
+        const ctx = {
+            hass: this.hass,
+            controls: controlsFor(view, this.hass, device),
+            call: (control) => this._call(control),
+        };
+        return b `
+      <ha-card @click=${() => this._moreInfo(id)} tabindex="0">
+        ${this._layout.render(deviceName(this.hass, device), view, ctx)}
+      </ha-card>
+    `;
+    }
+    _manualRunTimeChanged(old) {
+        const id = manualRunTimeEntity(this.hass, this._config?.device);
+        return id !== undefined && old.states[id] !== this.hass.states[id];
+    }
+    _call(control) {
+        this.hass?.callService(control.domain, control.service, { entity_id: control.entityId });
+    }
+    _moreInfo(entityId) {
+        this.dispatchEvent(new CustomEvent("hass-more-info", {
+            detail: { entityId },
+            bubbles: true,
+            composed: true,
+        }));
+    }
+}
+MeiHumidityControlCard.properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+};
+MeiHumidityControlCard.styles = [
+    statusColors,
+    lineStyles,
+    gaugeStyles,
+    i$3 `
+      :host {
+        display: block;
+      }
+      ha-card {
+        cursor: pointer;
+        height: 100%;
+        box-sizing: border-box;
+      }
+      .hint {
+        padding: 16px;
+        color: var(--secondary-text-color);
+        font-size: 14px;
+      }
+    `,
+];
+if (!customElements.get(CARD_TYPE)) {
+    customElements.define(CARD_TYPE, MeiHumidityControlCard);
+}
+window.customCards = window.customCards ?? [];
+if (!window.customCards.some((c) => c.type === CARD_TYPE)) {
+    window.customCards.push({
+        type: CARD_TYPE,
+        name: "Humidity control",
+        description: "What a meiHumidityControl helper is doing with the bathroom fan, and why.",
+        preview: true,
+    });
+}

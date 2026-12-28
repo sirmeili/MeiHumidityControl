@@ -1,54 +1,209 @@
 # meiHumidityControl
 
-A Home Assistant helper integration that runs a bathroom vent fan from its humidity sensor. It turns the fan on when a shower starts, keeps it running until the room is actually dry, and tells you when a room isn't clearing.
+A Home Assistant helper that runs a bathroom vent fan from the bathroom's humidity sensor. It turns the fan on when a shower starts and keeps it running until the room is actually dry. If a room isn't clearing, it tells you.
 
-> **Status: in design.** Nothing is installable yet. The full spec is [issue #1](https://github.com/sirmeili/meiHumidityControl/issues/1).
-
-It replaces the [Bathroom humidity vent fan blueprint](https://github.com/sirmeili/meiBlueprints/blob/main/blueprints/automation/bathroom_humidity_fan.yaml) in [meiBlueprints](https://github.com/sirmeili/meiBlueprints). The blueprint works, but it has grown into a state machine written in Jinja templates that loses its place on every reload and needs two extra helpers per bathroom.
+It replaces the [Bathroom humidity vent fan blueprint](https://github.com/sirmeili/meiBlueprints/blob/main/blueprints/automation/bathroom_humidity_fan.yaml) from [meiBlueprints](https://github.com/sirmeili/meiBlueprints). You need no YAML, no Derivative helper and no Timer helper.
 
 ## What it does
 
 - **Detects showers** by how fast humidity rises, with a hard limit as a backup, instead of a fixed percentage.
 - **Compares the bathroom to a nearby room** (optional), so it knows what "dry" means today, even on a humid day.
-- **Stays on until the room is clear:** back near the reference room, or well down from the shower's peak and no longer falling. A shower that holds the room at a steady 85% doesn't switch it off.
-- **Handles back-to-back showers,** manual runs from the wall switch, and turning the fan off by hand.
-- **Can pause the comparison** while something like a window fan is running.
-- **Alerts only for showers that aren't clearing,** counted from when the shower ends, with an overall time limit.
+- **Stays on until the room is clear.** That means back near the reference room, or well down from the shower's peak and no longer falling. A shower that holds the room at a steady 85% doesn't switch it off.
+- **Handles back-to-back showers.** It also handles manual runs from the wall switch and you turning the fan off by hand.
+- **Can ignore the comparison** while something like a window fan or an open window is on.
+- **Alerts only for showers that aren't clearing.** The alert clock starts when the shower ends, and there is an overall time limit.
 - **Survives restarts and reloads** without cutting a run short.
-- **Ships a dashboard card** with three layouts (status line, gauge, last-hour graph).
+- **Ships a dashboard card** with three layouts: a status line, a gauge and a last-hour graph.
 
-## How it's set up
+## Requirements
 
-One helper per bathroom, under **Settings → Helpers → Create helper → Humidity control**:
+- Home Assistant 2026.12 or newer.
+- [HACS](https://hacs.xyz/).
+- For each bathroom: a humidity sensor and a vent fan, as a `fan` or a `switch` entity.
+- Optional: a humidity sensor in a nearby room that showers don't affect, such as a bedroom or hallway. This is the **reference**.
 
-- **The setup form** picks the entities: humidity sensor, fan (a `fan` or `switch`), and optionally a reference humidity sensor, pause entities and alert notification targets. Change them later with **Configure**.
-- **Tuning values** (fast-rise rate, hard limit, stop margins, alert time, manual run time and so on) are number entities on the helper's device. Change them any time, from the device page, a dashboard or an automation. Changes apply without cancelling a run.
-- **Automatic control** is a switch. Off means shadow mode: the helper works out what it would do but never touches the fan.
+## Install
 
-No YAML, and no Derivative or Timer helpers: the integration works out the humidity rate and runs its own manual timer.
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sirmeili&repository=MeiHumidityControl&category=integration)
 
-## Entities per bathroom
+1. Click the button above. It opens HACS in your Home Assistant and offers to add this repository as a custom repository, category **Integration**.
 
-| Entity | Purpose |
+   Or add it by hand: **HACS → ⋮ → Custom repositories**, repository `https://github.com/sirmeili/MeiHumidityControl`, type **Integration**.
+2. Select **Download** to install **meiHumidityControl**.
+3. Restart Home Assistant.
+
+HACS offers new releases as updates.
+
+## Set up a bathroom
+
+Add one helper per bathroom.
+
+[![Open your Home Assistant instance and start setting up a new Humidity control helper.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=meihumiditycontrol)
+
+1. Go to **Settings → Devices & services → Helpers → Create helper → Humidity control**, or click the button above.
+2. Fill in the form:
+   - **Name:** the bathroom, such as `Master Bath`. The device and its entities are named after it, and you can't change the name later.
+   - **Humidity sensor:** the bathroom's humidity sensor.
+   - **Fan:** the vent fan. It can be a `fan` or a `switch`. A fan can only belong to one helper.
+   - **Reference sensor** (optional): a nearby room's humidity sensor. It must be a different sensor from the humidity sensor. Without a reference, the helper still runs on fast rise, the hard limit and the drop from the peak.
+   - **Pause entities** (optional): switches, fans, binary sensors or input booleans, such as a window fan or window sensors. While any of them is on, the reference is ignored.
+   - **Alert targets** (optional): notify entities and mobile app devices that get the not-clearing alert. Only mobile app targets get the **Turn off** and **Keep going** buttons. Other targets get the text only.
+3. Select **Submit**.
+
+The helper starts managing the fan straight away with the default tuning below. To change anything except the name later, open the helper and select **Configure**. Saving doesn't cancel a run in progress.
+
+### Entities
+
+Each helper creates one device. For a helper named `Master Bath`:
+
+| Entity | What it is |
 | --- | --- |
-| `sensor.<name>_humidity_control_status` | `idle`, `manual`, `shower`, `humid`, `not_clearing`, with the run's details as attributes |
-| `sensor.<name>_humidity_rate` | the integration's humidity rate, %/min (diagnostic) |
-| `switch.<name>_automatic_control` | on = controls the fan; off = shadow mode |
-| `button.<name>_run_fan`, `_extend_run`, `_stop_fan` | manual run, +15 min, stop |
-| number entities | one per tuning value |
+| `sensor.master_bath_status` | What the helper is doing (see [Status](#status)), with the run's details as attributes |
+| `sensor.master_bath_humidity_rate` | The helper's own humidity rate, in %/min (diagnostic) |
+| `switch.master_bath_automatic_control` | On: the helper manages the fan. Off: hands off |
+| `button.master_bath_run` | Starts a manual run for the manual run time |
+| `button.master_bath_extend` | Adds 15 minutes to the current run. Presses stack, and it does nothing while idle |
+| `button.master_bath_stop` | Ends the run and turns the fan off |
+| `number.master_bath_…` | One per tuning value (see [Tuning](#tuning)) |
 
-## Installation (once released)
+While Automatic control is off, Run and Extend are unavailable. Stop still works.
 
-Through [HACS](https://hacs.xyz/) as a custom repository, category **Integration**:
+### Add the card
 
-1. HACS → ⋮ → **Custom repositories** → add `https://github.com/sirmeili/meiHumidityControl`, category Integration.
-2. Install **meiHumidityControl** and restart Home Assistant.
-3. Add a helper per bathroom as above. The dashboard card is registered automatically.
+The card is installed and registered with the integration. You don't add a dashboard resource yourself.
+
+1. Edit a dashboard and select **Add card**.
+2. Pick **Humidity control**.
+3. Choose the helper's device and a layout:
+   - **line:** one status line.
+   - **gauge:** a large humidity reading with the controls: Stop and +15 min while running, Run while idle, Resume (and Turn off, if the fan is on) while hands off.
+   - **graph:** the last 60 minutes of bathroom and reference humidity, with the current run shaded and the stop line drawn.
+
+In YAML, the card is:
+
+```yaml
+type: custom:mei-humidity-control-card
+device: <the helper's device id>
+layout: gauge   # line, gauge or graph
+```
+
+The card greys out when the humidity sensor is unavailable, and when its data is more than 10 minutes old during a run.
+
+## Tuning
+
+Every tuning value is a number entity on the helper's device, under **Configuration**. You can change it from the device page, a dashboard or an automation. A change applies at the next evaluation and never ends a run. The defaults were tuned on real showers, so a new bathroom should work well without changes.
+
+Percentages are relative humidity points.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Fast-rise rate | 0.8 %/min | Humidity rising faster than this for 1 minute starts a shower run. |
+| Hard limit | 80% | Humidity above this for 2 minutes starts a shower run, reference or not. |
+| Above reference to start | 10% | The bathroom this far above the reference for 2 minutes, while rising at least the reference rise rate, starts a humid run. |
+| Reference rise rate | 0.3 %/min | How fast the bathroom must be rising for "above reference to start" to count. Stops a bathroom that is simply humid all day from starting the fan. |
+| Above reference to stop | 5% | A run can end once the bathroom is within this of the reference and no longer rising. |
+| Rise to shower | 5% | A humid run becomes a shower run once its peak climbs this far above its start humidity. |
+| Drop from peak | 5% | How far below the peak the room must fall before it can count as settled. |
+| Settled rate | 0.15 %/min | Settled means humidity falls no faster than this (and isn't rising)… |
+| Settled for | 3 min | …for this long. A settled room ends the run, even on a humid day. |
+| Minimum run time | 10 min | No run ends by itself sooner than this, so the fan doesn't flicker. Stop, turning the fan off, hands off and the overall cap still end it at once. |
+| Alert after the shower | 45 min | A shower run still not clear this long after the shower ended alerts you. A run that isn't a shower run turns the fan off quietly this long after it started. |
+| Extra run time after alert | 60 min | How long the fan keeps going after an alert before it turns off. |
+| Never run longer than | 180 min | The overall cap: the fan never runs longer than this, counted from when it came on. You get an alert if none was sent yet. |
+| Give up after (no shower) | 20 min | A run that isn't a shower run and has dropped less than "must drop by" after this long ends quietly. This is for open windows on a humid day. |
+| Must drop by | 2% | See "give up after". |
+| Manual run time | 20 min | How long a manual run lasts. If the room is humid when the time is up, the run becomes a humid or shower run instead of stopping. |
+
+A shower counts as ended once humidity is 2% below the peak. A new peak means a second shower, which restarts that clock. The 2% is fixed, not a setting.
+
+## Status
+
+`sensor.<name>_status` has one of these values:
+
+| Status | Meaning |
+| --- | --- |
+| `idle` | No run. The helper is watching the humidity and the fan is off. |
+| `manual` | A person turned the fan on: the wall switch, a dashboard, voice or the Run button. It turns off after the manual run time, unless the room is humid by then. |
+| `shower` | A shower run: a fast rise, the hard limit, or a humid run whose peak climbed by the rise to shower. Only shower runs alert. |
+| `humid` | The bathroom is above the reference and rising, with no sign of a shower yet. |
+| `not_clearing` | A shower run that wasn't clear by "alert after the shower". The alert has been sent, and the fan is on its extra run time. |
+| `hands_off` | Automatic control is off. The helper starts nothing, switches nothing and tracks nothing. |
+
+A missing humidity sensor isn't a status value. While the sensor is gone, the status stays as it is and the `humidity_available` attribute is `false`. A run in progress keeps the fan on and, if the sensor doesn't come back, ends only on time: at the overall cap, when a manual run's time is up, or when the extra run time after an alert is over. The status itself is `unavailable` only if the helper has failed.
+
+The **reference is paused** while any pause entity is on. That shows as the `reference_paused` and `reference_paused_by` attributes, and as a "comparison paused" note on the card. It isn't a status value. Fast rise and the hard limit still start the fan while the reference is paused.
+
+Other attributes:
+
+- `reason`: why the run started (`fast_rise`, `hard_limit`, `above_reference`, `manual` or `restart`).
+- `started_at`, `fan_on_at`, `shower_ended_at`, `alert_due_at` and `ends_by`: the run's times.
+- `start_humidity`, `peak_humidity`, `stop_target` and `reference_humidity`.
+- `alert_sent` and `shower_run`.
+- `last_decision`: one sentence on why the fan did what it did, such as "Off: back within 5% of the bedroom".
+
+Status changes appear in the logbook.
+
+## Alerts
+
+The helper alerts when a shower run is **not clearing**, and when a run reaches the overall cap with no alert sent yet. The message gives the humidity and the time since the shower ended:
+
+> Master Bath fan: still 74% 45 min after the shower. Fan stays on up to 60 min more.
+
+On a phone with the Home Assistant app, the alert has two buttons:
+
+- **Turn off:** the same as the Stop button.
+- **Keep going:** the same as the Extend button (+15 min).
+
+A button tapped after its run has ended does nothing.
+
+### The `meihumiditycontrol_alert` event
+
+Every alert also fires a `meihumiditycontrol_alert` event, whether or not you set any alert targets. Use it to react in your own automations, for example to flash a light or announce on a speaker.
+
+| Field | Contents |
+| --- | --- |
+| `entry_id` | The helper's config entry |
+| `name` | The helper's name, such as `Master Bath` |
+| `message` | The alert text |
+| `humidity` | The bathroom humidity, or `null` if unknown |
+| `minutes_since_shower_ended` | Minutes since the shower ended, or `null` if it never ended |
+| `minutes_more` | How long the fan stays on now. `0` means it was turned off at the overall cap |
+| `run_id` | The run the alert is about |
+| `turn_off_action`, `keep_going_action` | The phone action ids for this run's buttons |
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: meihumiditycontrol_alert
+    event_data:
+      name: Master Bath
+actions:
+  - action: tts.speak
+    target:
+      entity_id: tts.home_assistant_cloud
+    data:
+      media_player_entity_id: media_player.kitchen
+      message: "{{ trigger.event.data.message }}"
+```
+
+## Automatic control and manual use
+
+- **Turning the fan on yourself** starts a manual run. The helper's own turn-on never counts as one.
+- **Turning the fan off yourself** ends any run, with no alert.
+- **Automatic control off** (hands off) leaves the fan as it is and stops the helper from doing anything. Turn it off for guests, a repair or a quiet evening.
+- **Automatic control back on** starts a manual run if the fan is on, and goes idle if it is off.
 
 ## Development
 
-Built with Claude Code using [Matt Pocock's agent skills](https://github.com/mattpocock/skills), starting from the spec in [issue #1](https://github.com/sirmeili/meiHumidityControl/issues/1).
+- **Decision logic** lives in `custom_components/meihumiditycontrol/core/`: pure Python with no Home Assistant imports, tested by replaying recorded showers (`tests/`).
+- **The Home Assistant layer** is tested in a Home Assistant test instance (`tests/ha/`).
+- **The card** is TypeScript and Lit in `card/`. It is built into `custom_components/meihumiditycontrol/frontend/`, and the built file is committed. Rebuild it with `npm ci && npm run build` in `card/` after any change.
+- **CI** runs the Python tests, hassfest, HACS validation and the card build on every push and pull request.
+- **Domain terms** are defined in [`GLOSSARY.md`](GLOSSARY.md). Reference material from the blueprint is in [`docs/reference/`](docs/reference/).
 
-- **Reference material** for the port is in [`docs/reference/`](docs/reference/): the blueprint being replaced, its documentation, a script that replays recorded history through it, and the dashboard card mockups.
-- **Design rules:** the decision logic lives in one pure-Python module with no Home Assistant imports, so it can be tested by replaying recorded showers. Every recorded shower must come out at least as well as it did under the blueprint.
-- **Targets** Home Assistant 2026.12.
+### Releasing
+
+1. Set `version` in `custom_components/meihumiditycontrol/manifest.json` to the new version, for example `0.2.0`, and merge to `main`.
+2. Tag that commit `v0.2.0` and push the tag.
+
+The release workflow runs the checks, confirms that the manifest version matches the tag, and creates the GitHub release that HACS offers as an update.

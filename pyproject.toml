@@ -1,0 +1,13 @@
+[project]
+name = "meihumiditycontrol"
+version = "0.0.0"
+description = "Home Assistant helper that runs a bathroom vent fan from its humidity"
+requires-python = ">=3.14"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Let Home Assistant install its httpx alias before respx is imported.
+addopts = "-p no:respx"
