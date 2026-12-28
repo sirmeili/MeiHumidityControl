@@ -4,7 +4,9 @@
 
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { controlsFor, type Control } from "./controls";
 import "./editor";
+import { gaugeStyles } from "./gauge";
 import type { HomeAssistant } from "./hass";
 import { DEFAULT_LAYOUT, LAYOUTS } from "./layouts";
 import { lineStyles } from "./line";
@@ -45,12 +47,17 @@ class MeiHumidityControlCard extends LitElement {
     this._config = config;
   }
 
+  private get _layout() {
+    return LAYOUTS[this._config?.layout ?? DEFAULT_LAYOUT];
+  }
+
   getCardSize() {
-    return 1;
+    return this._layout.rows;
   }
 
   getGridOptions() {
-    return { columns: 6, rows: 1, min_columns: 4, min_rows: 1 };
+    const rows = this._layout.rows;
+    return { columns: 6, rows, min_columns: 4, min_rows: rows };
   }
 
   connectedCallback() {
@@ -77,6 +84,8 @@ class MeiHumidityControlCard extends LitElement {
       !old ||
       !id ||
       old.states[id] !== this.hass!.states[id] ||
+      // The Run button's label follows the manual run time.
+      this._manualRunTimeChanged(old) ||
       (device !== undefined && old.devices?.[device] !== this.hass!.devices?.[device])
     );
   }
@@ -93,12 +102,25 @@ class MeiHumidityControlCard extends LitElement {
     const view = readStatus(this.hass.states[id], Date.now());
     this.setAttribute("status", view.value);
     this.toggleAttribute("greyed", view.greyed);
-    const layout = LAYOUTS[this._config.layout ?? DEFAULT_LAYOUT];
+    const device = this._config.device!;
+    const ctx = {
+      controls: controlsFor(view, this.hass, device),
+      call: (control: Control) => this._call(control),
+    };
     return html`
       <ha-card @click=${() => this._moreInfo(id)} tabindex="0">
-        ${layout.render(deviceName(this.hass, this._config.device!), view)}
+        ${this._layout.render(deviceName(this.hass, device), view, ctx)}
       </ha-card>
     `;
+  }
+
+  private _manualRunTimeChanged(old: HomeAssistant): boolean {
+    const id = findEntity(this.hass!, this._config?.device, "manual_run_time");
+    return id !== undefined && old.states[id] !== this.hass!.states[id];
+  }
+
+  private _call(control: Control) {
+    this.hass?.callService(control.domain, control.service, { entity_id: control.entityId });
   }
 
   private _moreInfo(entityId: string) {
@@ -114,6 +136,7 @@ class MeiHumidityControlCard extends LitElement {
   static styles = [
     statusColors,
     lineStyles,
+    gaugeStyles,
     css`
       :host {
         display: block;

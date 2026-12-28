@@ -26,5 +26,6 @@ export interface HomeAssistant {
   entities: Record<string, HassEntityEntry>;
   devices: Record<string, HassDeviceEntry>;
   themes?: { darkMode?: boolean };
+  callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
   language?: string;
 }

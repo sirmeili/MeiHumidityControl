@@ -82,6 +82,7 @@ function readStatus(state, now) {
             running: false,
             greyed: true,
             referencePaused: false,
+            pausedBy: [],
             attributes: {},
         };
     }
@@ -110,9 +111,12 @@ function readStatus(state, now) {
             : stale && updatedAt !== undefined
                 ? `no data for ${minutes(now - updatedAt)}`
                 : undefined,
-        // `humidity` is not a status attribute yet; shown once the helper gives it.
         humidity: humidityGone ? undefined : number(a.humidity),
         referencePaused: a.reference_paused === true,
+        pausedBy: Array.isArray(a.paused_by)
+            ? a.paused_by.filter((n) => typeof n === "string")
+            : [],
+        fanOn: typeof a.fan_on === "boolean" ? a.fan_on : undefined,
         timeText,
         attributes: a,
     };
@@ -129,12 +133,61 @@ function statusLine(view) {
         parts.push(`${Math.round(view.humidity)}%`);
     }
     if (view.referencePaused)
-        parts.push(PAUSED_NOTE);
+        parts.push(pausedNote(view));
     if (!view.greyed && view.timeText)
         parts.push(view.timeText);
     return parts.join(" · ");
 }
 const PAUSED_NOTE = "comparison paused";
+/** "comparison paused · Window fan on": the note while the reference is paused. */
+function pausedNote(view) {
+    return view.pausedBy.length
+        ? `${PAUSED_NOTE} · ${view.pausedBy.join(", ")} on`
+        : PAUSED_NOTE;
+}
+
+// The controls for the helper's current state (spec story 82): Stop and +15 min
+// while running, Run (labelled with the manual run time) while idle, and Resume
+// plus Turn off (if the fan is on) while hands off. Each presses one of the
+// helper's own entities, found on its device by translation key.
+function manualRunTime(hass, deviceId) {
+    const id = findEntity(hass, deviceId, "manual_run_time");
+    const value = id ? Number(hass.states[id]?.state) : NaN;
+    return Number.isFinite(value) ? value : undefined;
+}
+function controlsFor(view, hass, deviceId) {
+    const entity = (key) => findEntity(hass, deviceId, key);
+    const press = (key, label, title) => {
+        const entityId = entity(key);
+        return entityId ? [{ label, title, domain: "button", service: "press", entityId }] : [];
+    };
+    if (view.running) {
+        return [
+            ...press("stop", "Stop", "End the run and turn the fan off"),
+            ...press("extend", "+15 min", "Keep the fan running 15 minutes longer"),
+        ];
+    }
+    if (view.value === "idle") {
+        const minutes = manualRunTime(hass, deviceId);
+        return press("run", minutes === undefined ? "Run" : `Run ${minutes} min`, "Run the fan for the manual run time");
+    }
+    if (view.value === "hands_off") {
+        const automatic = entity("automatic_control");
+        return [
+            ...(automatic
+                ? [{
+                        label: "Resume",
+                        title: "Turn Automatic control back on",
+                        domain: "switch",
+                        service: "turn_on",
+                        entityId: automatic,
+                    }]
+                : []),
+            ...(view.fanOn ? press("stop", "Turn off", "Turn the fan off") : []),
+        ];
+    }
+    return [];
+}
 
 // The line layout: a tile with the fan icon, the helper's name and one line
 // saying what it is doing and why.
@@ -229,9 +282,264 @@ const lineStyles = i$3 `
   }
 `;
 
-/** The layouts the card can show; the editor offers these. #16 adds gauge, #17 graph. */
+// The gauge layout: the bathroom's humidity on a bar against the reference and
+// where the run stops, with the controls for the current state at the bottom.
+function num(value) {
+    return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+function at(value) {
+    if (typeof value !== "string")
+        return undefined;
+    const t = Date.parse(value);
+    return Number.isNaN(t) ? undefined : t;
+}
+/** "18m", "62m": minutes only, to keep the chip short. */
+function short(ms) {
+    return `${Math.max(0, Math.round(ms / 60000))}m`;
+}
+const pct = (v) => `${Math.round(v)}%`;
+/** The chip: the status, with the time left in a manual run or the run's time so far.
+ * Not clearing reads "Alert 62m" (the mockup's), short enough to leave the name room. */
+function chip(view, now) {
+    if (view.greyed || !view.running)
+        return view.label;
+    const a = view.attributes;
+    const endsBy = at(a.ends_by);
+    const startedAt = at(a.started_at);
+    if (view.value === "manual" && endsBy !== undefined)
+        return `${view.label} ${short(endsBy - now)}`;
+    const label = view.value === "not_clearing" ? "Alert" : view.label;
+    if (startedAt !== undefined)
+        return `${label} ${short(now - startedAt)}`;
+    return view.label;
+}
+function renderGauge(name, view, ctx) {
+    const now = Date.now();
+    const a = view.attributes;
+    const humidity = view.humidity;
+    const reference = num(a.reference_humidity);
+    const stop = num(a.stop_target);
+    const peak = num(a.peak_humidity);
+    // Without a reference, the run's peak is the other landmark.
+    const mark = reference ?? (view.running ? peak : undefined);
+    const markLabel = reference !== undefined ? "Reference" : "Peak";
+    const values = [humidity, mark, stop].filter((v) => v !== undefined);
+    const lo = Math.max(0, Math.min(40, Math.floor(Math.min(...values, 100) - 5)));
+    const hi = Math.min(100, Math.max(90, Math.ceil(Math.max(...values, 0) + 5)));
+    const x = (v) => `${(Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 100).toFixed(1)}%`;
+    let note = "";
+    if (view.greyedBecause)
+        note = view.greyedBecause;
+    else if (view.referencePaused)
+        note = pausedNote(view);
+    else if (humidity !== undefined && reference !== undefined) {
+        const gap = Math.round(humidity - reference);
+        note = `${gap >= 0 ? "+" : "−"}${Math.abs(gap)} vs reference`;
+    }
+    else if (view.running && peak !== undefined)
+        note = `peak ${pct(peak)}`;
+    return b `
+    <div class="gauge">
+      <div class="head">
+        <div class="who">
+          ${fanIcon(view.running && !view.greyed, 20)}
+          <span class="name">${name}</span>
+        </div>
+        <span class="chip">${chip(view, now)}</span>
+      </div>
+      <div class="body">
+        <div class="reading">
+          <span class="big">${humidity === undefined ? "—" : pct(humidity)}</span>
+          <span class="note" title=${note}>${note}</span>
+        </div>
+        <div class="bar" role="img" aria-label=${barLabel(humidity, mark, markLabel, stop)}>
+          ${humidity === undefined ? A : b `<div class="fill" style="width:${x(humidity)}"></div>`}
+          ${mark === undefined
+        ? A
+        : b `<div class="tick mark ${view.referencePaused ? "paused" : ""}" style="left:${x(mark)}"></div>`}
+          ${stop === undefined ? A : b `<div class="tick stop" style="left:${x(stop)}"></div>`}
+        </div>
+        <div class="legend">
+          <span>${mark === undefined ? "" : `${markLabel} ${pct(mark)}`}</span>
+          <span class="off">${stop === undefined ? "" : `Off at ${pct(stop)}`}</span>
+        </div>
+      </div>
+      ${ctx.controls.length
+        ? b `<div class="controls">
+            ${ctx.controls.map((c) => b `<button
+                type="button"
+                title=${c.title}
+                @click=${(e) => {
+            e.stopPropagation();
+            ctx.call(c);
+        }}
+              >
+                ${c.label}
+              </button>`)}
+          </div>`
+        : A}
+    </div>
+  `;
+}
+function barLabel(humidity, mark, markLabel, stop) {
+    const parts = [humidity === undefined ? "Humidity unknown" : `Humidity ${pct(humidity)}`];
+    if (mark !== undefined)
+        parts.push(`${markLabel.toLowerCase()} ${pct(mark)}`);
+    if (stop !== undefined)
+        parts.push(`off at ${pct(stop)}`);
+    return parts.join(", ");
+}
+const gaugeStyles = i$3 `
+  .gauge {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    box-sizing: border-box;
+    height: 100%;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .who svg {
+    flex: none;
+  }
+  .gauge .name {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--primary-text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chip {
+    flex: none;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--mhc-soft);
+    color: color-mix(in oklab, var(--mhc-color) 70%, var(--primary-text-color));
+    white-space: nowrap;
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .reading {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .big {
+    flex: none;
+    font-size: 28px;
+    line-height: 32px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--primary-text-color);
+  }
+  .note {
+    min-width: 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--secondary-text-color);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .bar {
+    position: relative;
+    height: 8px;
+    border-radius: 4px;
+    margin-top: 4px;
+    background: color-mix(in srgb, var(--primary-text-color) 12%, transparent);
+  }
+  .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 4px;
+    background: var(--mhc-color);
+  }
+  .tick {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+  }
+  .tick.mark {
+    background: var(--primary-text-color);
+  }
+  .tick.mark.paused {
+    opacity: 0.35;
+  }
+  .tick.stop {
+    background: var(--success-color, #43a047);
+  }
+  .legend {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--secondary-text-color);
+  }
+  .legend .off {
+    color: var(--success-color, #43a047);
+  }
+  :host([greyed]) .body,
+  :host([greyed]) .who .name {
+    opacity: 0.6;
+  }
+  .controls {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+  }
+  .controls button {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
+    background: var(--secondary-background-color, transparent);
+    color: var(--primary-text-color);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .controls button:hover {
+    background: color-mix(in srgb, var(--mhc-color) 15%, var(--secondary-background-color, transparent));
+  }
+  .controls button:focus-visible {
+    outline: 2px solid var(--mhc-color);
+    outline-offset: 1px;
+  }
+`;
+
+/** The layouts the card can show; the editor offers these. `rows` is the card's
+ * height in dashboard grid rows. #17 adds graph. */
 const LAYOUTS = {
-    line: { label: "Line", render: renderLine },
+    line: { label: "Line", render: renderLine, rows: 1 },
+    gauge: { label: "Gauge", render: renderGauge, rows: 3 },
 };
 const DEFAULT_LAYOUT = "line";
 
@@ -359,11 +667,15 @@ class MeiHumidityControlCard extends i {
         }
         this._config = config;
     }
+    get _layout() {
+        return LAYOUTS[this._config?.layout ?? DEFAULT_LAYOUT];
+    }
     getCardSize() {
-        return 1;
+        return this._layout.rows;
     }
     getGridOptions() {
-        return { columns: 6, rows: 1, min_columns: 4, min_rows: 1 };
+        const rows = this._layout.rows;
+        return { columns: 6, rows, min_columns: 4, min_rows: rows };
     }
     connectedCallback() {
         super.connectedCallback();
@@ -386,6 +698,8 @@ class MeiHumidityControlCard extends i {
         return (!old ||
             !id ||
             old.states[id] !== this.hass.states[id] ||
+            // The Run button's label follows the manual run time.
+            this._manualRunTimeChanged(old) ||
             (device !== undefined && old.devices?.[device] !== this.hass.devices?.[device]));
     }
     render() {
@@ -401,12 +715,23 @@ class MeiHumidityControlCard extends i {
         const view = readStatus(this.hass.states[id], Date.now());
         this.setAttribute("status", view.value);
         this.toggleAttribute("greyed", view.greyed);
-        const layout = LAYOUTS[this._config.layout ?? DEFAULT_LAYOUT];
+        const device = this._config.device;
+        const ctx = {
+            controls: controlsFor(view, this.hass, device),
+            call: (control) => this._call(control),
+        };
         return b `
       <ha-card @click=${() => this._moreInfo(id)} tabindex="0">
-        ${layout.render(deviceName(this.hass, this._config.device), view)}
+        ${this._layout.render(deviceName(this.hass, device), view, ctx)}
       </ha-card>
     `;
+    }
+    _manualRunTimeChanged(old) {
+        const id = findEntity(this.hass, this._config?.device, "manual_run_time");
+        return id !== undefined && old.states[id] !== this.hass.states[id];
+    }
+    _call(control) {
+        this.hass?.callService(control.domain, control.service, { entity_id: control.entityId });
     }
     _moreInfo(entityId) {
         this.dispatchEvent(new CustomEvent("hass-more-info", {
@@ -423,6 +748,7 @@ MeiHumidityControlCard.properties = {
 MeiHumidityControlCard.styles = [
     statusColors,
     lineStyles,
+    gaugeStyles,
     i$3 `
       :host {
         display: block;
