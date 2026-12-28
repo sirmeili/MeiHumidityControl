@@ -11,6 +11,7 @@ from .model import (
     FanOff,
     FanOn,
     HumiditySample,
+    PauseChanged,
     ReferenceSample,
     Status,
     Tick,
@@ -20,6 +21,7 @@ from .rate import RateWindow
 
 FAST_RISE_FOR = 60  # seconds
 HARD_LIMIT_FOR = 120  # seconds
+ABOVE_REFERENCE_FOR = 120  # seconds
 SHOWER_ENDED_DROP = 2.0  # % below the peak
 NOT_RISING = 0.2  # %/min
 
@@ -54,6 +56,7 @@ class Run:
     fan_on_at: float
     start_humidity: float
     peak_humidity: float
+    shower: bool = True  # False for a humid run until its peak climbs by the rise to shower
     shower_ended_at: float | None = None
     settled_since: float | None = None
 
@@ -64,8 +67,10 @@ class State:
 
     window: RateWindow = field(default_factory=RateWindow)
     reference: float | None = None
+    paused_by: list[str] = field(default_factory=list)  # pause entities that are on
     fast_rise: StartClock = field(default_factory=StartClock)
     hard_limit: StartClock = field(default_factory=StartClock)
+    above_reference: StartClock = field(default_factory=StartClock)
     run: Run | None = None
     last_decision: str | None = None
 
@@ -85,6 +90,11 @@ def step(
         s.window.add_reading(t, event.value)
     elif isinstance(event, ReferenceSample):
         s.reference = event.value
+    elif isinstance(event, PauseChanged):
+        if event.on and event.entity_id not in s.paused_by:
+            s.paused_by.append(event.entity_id)
+        elif not event.on and event.entity_id in s.paused_by:
+            s.paused_by.remove(event.entity_id)
     elif isinstance(event, Tick):
         s.window.tick(t)
 
@@ -101,6 +111,15 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         rate is not None and rate > tuning.fast_rise_rate, t, FAST_RISE_FOR
     )
     hard_limit = s.hard_limit.update(humidity > tuning.hard_limit, t, HARD_LIMIT_FOR)
+    reference = _usable_reference(s, config)
+    above_reference = s.above_reference.update(
+        reference is not None
+        and humidity - reference > tuning.above_reference_to_start
+        and rate is not None
+        and rate >= tuning.reference_rise_rate,
+        t,
+        ABOVE_REFERENCE_FOR,
+    )
 
     if s.run is None:
         if fast_rise:
@@ -111,16 +130,25 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
                 f"On: humidity {_n(humidity)}% is above the {_n(tuning.hard_limit)}% limit",
                 actions,
             )
+        elif above_reference:
+            _start(
+                s, t, humidity, "above_reference",
+                f"On: humidity {_n(humidity)}% is {_n(humidity - reference)}% above "
+                f"{config.reference_name} and rising",
+                actions,
+                shower=False,
+            )
         return
 
     run = s.run
     if humidity >= run.peak_humidity:
         run.peak_humidity = humidity
         run.shower_ended_at = None
+        if not run.shower and run.peak_humidity - run.start_humidity >= tuning.rise_to_shower:
+            run.shower = True
     elif run.shower_ended_at is None and humidity <= run.peak_humidity - SHOWER_ENDED_DROP:
         run.shower_ended_at = t
 
-    reference = _usable_reference(s, config)
     settled_now = (
         rate is not None
         and -tuning.settled_rate < rate < NOT_RISING
@@ -140,6 +168,29 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         and rate < NOT_RISING
     )
 
+    # Quiet ends for a run with no shower; like the blueprint, not held back by
+    # the minimum run time.
+    if not run.shower:
+        elapsed = t - run.started_at
+        if (
+            elapsed >= tuning.give_up_after * 60
+            and run.start_humidity - humidity < tuning.must_drop_by
+        ):
+            _end(
+                s,
+                f"Off: not helping, humidity down less than {_n(tuning.must_drop_by)}% "
+                f"after {_n(tuning.give_up_after)} min",
+                actions,
+            )
+            return
+        if elapsed >= tuning.alert_after_shower * 60:
+            _end(
+                s,
+                f"Off: no shower and not clear after {_n(tuning.alert_after_shower)} min",
+                actions,
+            )
+            return
+
     if t - run.started_at < tuning.minimum_run_time * 60:
         return
     if back_to_reference:
@@ -157,13 +208,14 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         )
 
 
-def _start(s, t, humidity, reason, decision, actions) -> None:
+def _start(s, t, humidity, reason, decision, actions, shower=True) -> None:
     s.run = Run(
         reason=reason,
         started_at=t,
         fan_on_at=t,
         start_humidity=humidity,
         peak_humidity=humidity,
+        shower=shower,
     )
     s.last_decision = decision
     actions.append(FanOn())
@@ -176,7 +228,10 @@ def _end(s, decision, actions) -> None:
 
 
 def _usable_reference(s: State, config: Config) -> float | None:
-    return s.reference if config.has_reference else None
+    """The reference, unless there is none, it is unavailable or it is paused."""
+    if not config.has_reference or s.paused_by:
+        return None
+    return s.reference
 
 
 def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> Status:
@@ -200,11 +255,16 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
         "start_humidity": run.start_humidity if run else None,
         "peak_humidity": run.peak_humidity if run else None,
         "stop_target": stop_target,
-        "reference_humidity": reference,
+        "reference_humidity": s.reference if config.has_reference else None,
+        "reference_paused": bool(s.paused_by),
         "last_decision": s.last_decision,
         "updated_at": now,
     }
-    return Status(value="shower" if run else "idle", attributes=attributes, rate=rate)
+    if run is None:
+        value = "idle"
+    else:
+        value = "shower" if run.shower else "humid"
+    return Status(value=value, attributes=attributes, rate=rate)
 
 
 def _n(value: float) -> str:

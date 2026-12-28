@@ -57,6 +57,14 @@ class ReferenceSample:
 
 
 @dataclass(frozen=True)
+class PauseChanged:
+    """A pause entity turned on or off. The reference is paused while any is on."""
+
+    entity_id: str
+    on: bool
+
+
+@dataclass(frozen=True)
 class Tick:
     """The 30-second tick."""
 

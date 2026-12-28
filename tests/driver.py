@@ -12,6 +12,7 @@ from typing import Callable
 from custom_components.meihumiditycontrol.core import (
     Config,
     HumiditySample,
+    PauseChanged,
     ReferenceSample,
     Tick,
     Tuning,
@@ -51,6 +52,9 @@ class Bathroom:
 
     def reference(self, value: float | None) -> list:
         return self.send(ReferenceSample(value))
+
+    def pause(self, entity_id: str, on: bool) -> list:
+        return self.send(PauseChanged(entity_id, on))
 
     def tick(self) -> list:
         return self.send(Tick())
