@@ -44,9 +44,9 @@ class Config:
 
 @dataclass(frozen=True)
 class HumiditySample:
-    """The bathroom humidity sensor reported a new reading."""
+    """The bathroom humidity sensor reported a new reading; None while it is unavailable."""
 
-    value: float
+    value: float | None
 
 
 @dataclass(frozen=True)
@@ -96,6 +96,22 @@ class AutomaticControlChanged:
 
 
 @dataclass(frozen=True)
+class TuningChanged:
+    """A tuning value changed; the new values come with this step, as with every step."""
+
+
+@dataclass(frozen=True)
+class Started:
+    """The helper started: after a Home Assistant restart, a reload or a settings change.
+
+    Send it once, after loading the saved state. `fan_on` is the fan's state now,
+    None while the fan is unavailable.
+    """
+
+    fan_on: bool | None
+
+
+@dataclass(frozen=True)
 class Tick:
     """The 30-second tick."""
 
@@ -119,10 +135,11 @@ class Alert:
 
     `minutes_since_shower_ended` is None when the shower never ended (the overall
     cap reached with the water still running). `minutes_more` is how long the fan
-    may stay on after this alert (0 when the run ends with it).
+    may stay on after this alert (0 when the run ends with it). `humidity` is None
+    when the humidity sensor is unavailable (the overall cap reached during an outage).
     """
 
-    humidity: float
+    humidity: float | None
     minutes_since_shower_ended: float | None
     minutes_more: float
 

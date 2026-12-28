@@ -6,6 +6,7 @@ latest status. They never look inside the saved state.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
@@ -20,10 +21,13 @@ from custom_components.meihumiditycontrol.core import (
     PauseChanged,
     ReferenceSample,
     RunPressed,
+    Started,
     StopPressed,
     Tick,
     Tuning,
+    dump_state,
     initial_state,
+    load_state,
     step,
 )
 
@@ -82,6 +86,14 @@ class Bathroom:
         """The fan reporting the state the helper just switched it to."""
         return self.send(FanChanged(on=self.fan_on, by_helper=True))
 
+    def fan_unavailable(self) -> list:
+        return self.send(FanChanged(on=None, by_helper=False))
+
+    def fan_returned(self, on: bool) -> list:
+        """The fan is back, in the state given (whatever happened while it was gone)."""
+        self.fan_on = on
+        return self.send(FanChanged(on=on, by_helper=False))
+
     def press_run(self) -> list:
         return self.send(RunPressed())
 
@@ -96,6 +108,23 @@ class Bathroom:
 
     def tick(self) -> list:
         return self.send(Tick())
+
+    def restart(self, down_for: float = 0, saved: bool = True) -> list:
+        """Home Assistant restarts: the state is saved as the controller stores it
+        (JSON), the helper is down for `down_for` minutes, then a fresh step continues
+        from the loaded state. With `saved=False` nothing was saved. The fan keeps the
+        state it was in."""
+        stored = json.loads(json.dumps(dump_state(self.state))) if saved else None
+        self.state = load_state(stored)
+        self._last_humidity = None
+        self.wait(down_for * 60)
+        return self.send(Started(fan_on=self.fan_on))
+
+    def ticks(self, minutes: float) -> None:
+        """Run for `minutes` in 30-second steps with no humidity reading at all."""
+        for _ in range(round(minutes * 60 / TICK)):
+            self.wait(TICK)
+            self.tick()
 
     def wait(self, seconds: float) -> None:
         self.now += timedelta(seconds=seconds)
