@@ -166,9 +166,10 @@ export function referenceName(hass: HomeAssistant, view: StatusView): string | u
 
 export const PAUSED_NOTE = "comparison paused";
 
-/** "Paused by: Window fan, Bedroom door": what is pausing the reference, for the
- * paused note's tooltip. The note itself says only "comparison paused", so a long
- * list never crowds the card; the more-info dialog lists them too. */
-export function pausedBy(view: StatusView): string {
-  return view.referencePausedBy.length ? `Paused by: ${view.referencePausedBy.join(", ")}` : "";
+/** "Reference paused by: Window fan, Bedroom door": the paused note's tooltip, while
+ * the reference is paused by named entities. The note itself says only "comparison
+ * paused", so a long list never crowds the card; the more-info dialog lists them too. */
+export function referencePausedByText(view: StatusView): string | undefined {
+  if (!view.referencePaused || !view.referencePausedBy.length) return undefined;
+  return `Reference paused by: ${view.referencePausedBy.join(", ")}`;
 }

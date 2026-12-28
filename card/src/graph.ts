@@ -5,7 +5,7 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 
 import type { HassHistoryState, HomeAssistant } from "./hass";
-import { minutes, PAUSED_NOTE, pausedBy, shortName, type StatusView } from "./status";
+import { minutes, PAUSED_NOTE, referencePausedByText, shortName, type StatusView } from "./status";
 
 export const GRAPH_MINUTES = 60;
 const WINDOW_MS = GRAPH_MINUTES * 60 * 1000;
@@ -179,7 +179,8 @@ class MeiHumidityControlGraph extends LitElement {
     const runX = startedAt !== undefined ? Number(x(startedAt)) : undefined;
     const subtitle = this._subtitle(view, referenceName, humidity);
     // The paused note's tooltip says what is pausing the reference.
-    const subtitleTitle = subtitle === PAUSED_NOTE ? pausedBy(view) || subtitle : subtitle;
+    const subtitleTitle =
+      (!view.greyedBecause && referencePausedByText(view)) || subtitle;
     const label = view.running && startedAt !== undefined
       ? `${view.label} · ${minutes(now - startedAt)}`
       : view.label;
