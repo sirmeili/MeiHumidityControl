@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import fields, replace
 from collections import deque
 from collections.abc import Callable
 from datetime import timedelta
@@ -20,7 +21,17 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_FAN, CONF_HUMIDITY_SENSOR, DOMAIN, TICK_SECONDS
+from .alerts import async_send_alert, reply_event
+from .const import (
+    CONF_FAN,
+    CONF_HUMIDITY_SENSOR,
+    CONF_PAUSE_ENTITIES,
+    CONF_REFERENCE,
+    DOMAIN,
+    EVENT_MOBILE_APP_ACTION,
+    TICK_SECONDS,
+    settings_of,
+)
 from .core import (
     Alert,
     Config,
@@ -28,10 +39,13 @@ from .core import (
     FanOff,
     FanOn,
     HumiditySample,
+    PauseChanged,
+    ReferenceSample,
     Started,
     Status,
     Tick,
     Tuning,
+    TuningChanged,
     dump_state,
     load_state,
     step,
@@ -46,8 +60,18 @@ def _store(hass: HomeAssistant, entry: ConfigEntry) -> Store:
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
 
 
+def _tuning_store(hass: HomeAssistant, entry: ConfigEntry) -> Store:
+    """The number entities' values, kept apart from the core's state."""
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.tuning")
+
+
 async def async_remove_saved_state(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await _store(hass, entry).async_remove()
+    await _tuning_store(hass, entry).async_remove()
+
+
+def _tuning_dict(tuning: Tuning) -> dict[str, float]:
+    return {f.name: getattr(tuning, f.name) for f in fields(Tuning)}
 
 
 def _on_off(state: State | None) -> bool | None:
@@ -55,6 +79,11 @@ def _on_off(state: State | None) -> bool | None:
     if state is None or state.state not in ("on", "off"):
         return None
     return state.state == "on"
+
+
+def _is_on(state: State | None) -> bool:
+    """Whether a pause entity is on; unavailable or unknown counts as off."""
+    return state is not None and state.state == "on"
 
 
 def _number(state: State | None) -> float | None:
@@ -72,9 +101,15 @@ class Controller:
         self.hass = hass
         self.entry = entry
         self.name: str = entry.title
-        self.humidity_sensor: str = entry.data[CONF_HUMIDITY_SENSOR]
-        self.fan: str = entry.data[CONF_FAN]
+        # The setup form's answers, overridden by the options form's once saved.
+        settings = settings_of(entry)
+        self.humidity_sensor: str = settings[CONF_HUMIDITY_SENSOR]
+        self.fan: str = settings[CONF_FAN]
+        self.reference: str | None = settings.get(CONF_REFERENCE) or None
+        self.pause_entities: list[str] = list(settings.get(CONF_PAUSE_ENTITIES) or [])
         self._store = _store(hass, entry)
+        self._tuning_store = _tuning_store(hass, entry)
+        self._tuning = Tuning()
         self._state = None
         self._saved: dict[str, Any] | None = None
         self._saves: set[asyncio.Task] = set()
@@ -86,21 +121,39 @@ class Controller:
 
     @property
     def tuning(self) -> Tuning:
-        return Tuning()
+        return self._tuning
+
+    def set_tuning(self, name: str, value: float) -> None:
+        """A number entity changed `name`: save it and evaluate with it at once."""
+        self._tuning = replace(self._tuning, **{name: value})
+        self._track(self._tuning_store.async_save(_tuning_dict(self._tuning)))
+        self._step(TuningChanged())
 
     @property
     def config(self) -> Config:
-        return Config(has_reference=False)
+        if self.reference is None:
+            return Config(has_reference=False)
+        state = self.hass.states.get(self.reference)
+        return Config(
+            has_reference=True, reference_name=state.name if state else self.reference
+        )
 
     # -- lifecycle ---------------------------------------------------------------
 
     async def async_start(self) -> None:
         """Resume from the saved state, then follow the entities and tick."""
+        saved_tuning = await self._tuning_store.async_load() or {}
+        names = {f.name for f in fields(Tuning)}
+        self._tuning = Tuning(**{k: v for k, v in saved_tuning.items() if k in names})
         saved = await self._store.async_load()
         self._saved = saved
         self._state = load_state(saved)
         self._step(Started(fan_on=_on_off(self.hass.states.get(self.fan))))
         self._step(HumiditySample(_number(self.hass.states.get(self.humidity_sensor))))
+        if self.reference is not None:
+            self._step(ReferenceSample(_number(self.hass.states.get(self.reference))))
+        for entity_id in self.pause_entities:
+            self._step(PauseChanged(entity_id, _is_on(self.hass.states.get(entity_id))))
         self._unsubscribe = [
             async_track_state_change_event(
                 self.hass, self.humidity_sensor, self._humidity_changed
@@ -111,7 +164,20 @@ class Controller:
             async_track_time_interval(
                 self.hass, self._tick, timedelta(seconds=TICK_SECONDS)
             ),
+            self.hass.bus.async_listen(EVENT_MOBILE_APP_ACTION, self._alert_reply),
         ]
+        if self.reference is not None:
+            self._unsubscribe.append(
+                async_track_state_change_event(
+                    self.hass, self.reference, self._reference_changed
+                )
+            )
+        if self.pause_entities:
+            self._unsubscribe.append(
+                async_track_state_change_event(
+                    self.hass, self.pause_entities, self._pause_changed
+                )
+            )
 
     async def async_stop(self) -> None:
         """Stop following the entities and finish saving."""
@@ -133,6 +199,14 @@ class Controller:
         self._step(HumiditySample(_number(event.data["new_state"])))
 
     @callback
+    def _reference_changed(self, event: Event[EventStateChangedData]) -> None:
+        self._step(ReferenceSample(_number(event.data["new_state"])))
+
+    @callback
+    def _pause_changed(self, event: Event[EventStateChangedData]) -> None:
+        self._step(PauseChanged(event.data["entity_id"], _is_on(event.data["new_state"])))
+
+    @callback
     def _fan_changed(self, event: Event[EventStateChangedData]) -> None:
         old, new = event.data["old_state"], event.data["new_state"]
         on = _on_off(new)
@@ -147,8 +221,29 @@ class Controller:
         self._step(FanChanged(on=on, by_helper=by_helper))
 
     @callback
+    def _alert_reply(self, event: Event) -> None:
+        """Turn off / Keep going tapped on an alert; the core ignores a stale one."""
+        reply = reply_event(str(event.data.get("action", "")), self.entry.entry_id)
+        if reply is not None:
+            self._step(reply)
+
+    @callback
     def _tick(self, _now) -> None:
         self._step(Tick())
+
+    @property
+    def hands_off(self) -> bool:
+        """Automatic control is off (the core keeps it, saved across restarts)."""
+        return self.status is not None and self.status.value == "hands_off"
+
+    @property
+    def fan_on(self) -> bool | None:
+        """The fan is on / off, or None while it is unavailable."""
+        return _on_off(self.hass.states.get(self.fan))
+
+    def send(self, event) -> None:
+        """Run an input event from an entity (a button or the switch) through the core."""
+        self._step(event)
 
     # -- the step ----------------------------------------------------------------
 
@@ -161,8 +256,9 @@ class Controller:
             if isinstance(action, (FanOn, FanOff)):
                 self._switch_fan(isinstance(action, FanOn))
             elif isinstance(action, Alert):
-                # Notifications and the alert event come with #14.
-                _LOGGER.info("%s: alert %s", self.name, action)
+                self.hass.async_create_task(
+                    async_send_alert(self.hass, self.entry, self.name, action, self.tuning)
+                )
         for listener in list(self._listeners):
             listener()
 
@@ -171,7 +267,11 @@ class Controller:
         if data == self._saved:
             return
         self._saved = data
-        task = self.hass.async_create_task(self._store.async_save(data))
+        self._track(self._store.async_save(data))
+
+    def _track(self, save) -> None:
+        """Run a save in the background; unload waits for it."""
+        task = self.hass.async_create_task(save)
         self._saves.add(task)
         task.add_done_callback(self._saves.discard)
 

@@ -22,12 +22,15 @@ def set_humidity(hass: HomeAssistant, value: str | float) -> None:
     )
 
 
-async def add_helper(hass: HomeAssistant, fan: str = "fan.bath_fan") -> MockConfigEntry:
-    """Add a Master Bath helper on the bath humidity sensor and `fan`."""
+async def add_helper(
+    hass: HomeAssistant, fan: str = "fan.bath_fan", **settings
+) -> MockConfigEntry:
+    """Add a Master Bath helper on the bath humidity sensor and `fan`, plus any
+    other setup form answers in `settings` (e.g. reference=...)."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Master Bath",
-        data={"name": "Master Bath", "humidity_sensor": HUMIDITY, "fan": fan},
+        data={"name": "Master Bath", "humidity_sensor": HUMIDITY, "fan": fan, **settings},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
