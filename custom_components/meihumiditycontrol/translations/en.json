@@ -65,6 +65,56 @@
       "rate": {
         "name": "Humidity rate"
       }
+    },
+    "number": {
+      "fast_rise_rate": {
+        "name": "Fast-rise rate"
+      },
+      "hard_limit": {
+        "name": "Hard limit"
+      },
+      "above_reference_to_start": {
+        "name": "Above reference to start"
+      },
+      "reference_rise_rate": {
+        "name": "Reference rise rate"
+      },
+      "above_reference_to_stop": {
+        "name": "Above reference to stop"
+      },
+      "rise_to_shower": {
+        "name": "Rise to shower"
+      },
+      "drop_from_peak": {
+        "name": "Drop from peak"
+      },
+      "settled_rate": {
+        "name": "Settled rate"
+      },
+      "settled_for": {
+        "name": "Settled for"
+      },
+      "minimum_run_time": {
+        "name": "Minimum run time"
+      },
+      "alert_after_shower": {
+        "name": "Alert after the shower"
+      },
+      "extra_run_time_after_alert": {
+        "name": "Extra run time after alert"
+      },
+      "never_run_longer_than": {
+        "name": "Never run longer than"
+      },
+      "give_up_after": {
+        "name": "Give up after (no shower)"
+      },
+      "must_drop_by": {
+        "name": "Must drop by"
+      },
+      "manual_run_time": {
+        "name": "Manual run time"
+      }
     }
   }
 }

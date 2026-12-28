@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import fields, replace
 from collections import deque
 from collections.abc import Callable
 from datetime import timedelta
@@ -42,6 +43,7 @@ from .core import (
     Status,
     Tick,
     Tuning,
+    TuningChanged,
     dump_state,
     load_state,
     step,
@@ -56,8 +58,18 @@ def _store(hass: HomeAssistant, entry: ConfigEntry) -> Store:
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
 
 
+def _tuning_store(hass: HomeAssistant, entry: ConfigEntry) -> Store:
+    """The number entities' values, kept apart from the core's state."""
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.tuning")
+
+
 async def async_remove_saved_state(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await _store(hass, entry).async_remove()
+    await _tuning_store(hass, entry).async_remove()
+
+
+def _tuning_dict(tuning: Tuning) -> dict[str, float]:
+    return {f.name: getattr(tuning, f.name) for f in fields(Tuning)}
 
 
 def _on_off(state: State | None) -> bool | None:
@@ -94,6 +106,8 @@ class Controller:
         self.reference: str | None = settings.get(CONF_REFERENCE) or None
         self.pause_entities: list[str] = list(settings.get(CONF_PAUSE_ENTITIES) or [])
         self._store = _store(hass, entry)
+        self._tuning_store = _tuning_store(hass, entry)
+        self._tuning = Tuning()
         self._state = None
         self._saved: dict[str, Any] | None = None
         self._saves: set[asyncio.Task] = set()
@@ -105,7 +119,13 @@ class Controller:
 
     @property
     def tuning(self) -> Tuning:
-        return Tuning()
+        return self._tuning
+
+    def set_tuning(self, name: str, value: float) -> None:
+        """A number entity changed `name`: save it and evaluate with it at once."""
+        self._tuning = replace(self._tuning, **{name: value})
+        self._track(self._tuning_store.async_save(_tuning_dict(self._tuning)))
+        self._step(TuningChanged())
 
     @property
     def config(self) -> Config:
@@ -120,6 +140,9 @@ class Controller:
 
     async def async_start(self) -> None:
         """Resume from the saved state, then follow the entities and tick."""
+        saved_tuning = await self._tuning_store.async_load() or {}
+        names = {f.name for f in fields(Tuning)}
+        self._tuning = Tuning(**{k: v for k, v in saved_tuning.items() if k in names})
         saved = await self._store.async_load()
         self._saved = saved
         self._state = load_state(saved)
@@ -219,7 +242,11 @@ class Controller:
         if data == self._saved:
             return
         self._saved = data
-        task = self.hass.async_create_task(self._store.async_save(data))
+        self._track(self._store.async_save(data))
+
+    def _track(self, save) -> None:
+        """Run a save in the background; unload waits for it."""
+        task = self.hass.async_create_task(save)
         self._saves.add(task)
         task.add_done_callback(self._saves.discard)
 
