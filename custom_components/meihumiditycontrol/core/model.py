@@ -1,0 +1,86 @@
+"""The values that go in and out of the decision core's step."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Tuning:
+    """Tuning values, one number entity each. Passed in with every step.
+
+    Percentages are relative humidity points, rates are %/min, times are minutes.
+    """
+
+    fast_rise_rate: float = 0.8
+    hard_limit: float = 80
+    above_reference_to_start: float = 10
+    reference_rise_rate: float = 0.3
+    above_reference_to_stop: float = 5
+    rise_to_shower: float = 5
+    drop_from_peak: float = 5
+    settled_rate: float = 0.15
+    settled_for: float = 3
+    minimum_run_time: float = 10
+    alert_after_shower: float = 45
+    extra_run_time_after_alert: float = 60
+    never_run_longer_than: float = 180
+    give_up_after: float = 20
+    must_drop_by: float = 2
+    manual_run_time: float = 20
+
+
+@dataclass(frozen=True)
+class Config:
+    """What the helper was set up with. Passed in with every step."""
+
+    has_reference: bool = False
+    reference_name: str = "the reference"
+
+
+# -- input events --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class HumiditySample:
+    """The bathroom humidity sensor reported a new reading."""
+
+    value: float
+
+
+@dataclass(frozen=True)
+class ReferenceSample:
+    """The reference sensor reported a new reading; None while it is unavailable."""
+
+    value: float | None
+
+
+@dataclass(frozen=True)
+class Tick:
+    """The 30-second tick."""
+
+
+# -- actions -------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FanOn:
+    pass
+
+
+@dataclass(frozen=True)
+class FanOff:
+    pass
+
+
+# -- status --------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Status:
+    """The status entity's value and attributes, plus the rate for its own sensor."""
+
+    value: str
+    attributes: dict[str, Any] = field(default_factory=dict)
+    rate: float | None = None
