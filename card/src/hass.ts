@@ -28,4 +28,13 @@ export interface HomeAssistant {
   themes?: { darkMode?: boolean };
   callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
   language?: string;
+  callWS<T>(message: { type: string; [key: string]: unknown }): Promise<T>;
+}
+
+/** One state in a `history/history_during_period` answer (compressed form:
+ * `s` the state, `lu` / `lc` last updated / changed in epoch seconds). */
+export interface HassHistoryState {
+  s: string;
+  lu?: number;
+  lc?: number;
 }

@@ -6,6 +6,12 @@ import { css } from "lit";
 // stay apart for colour-blind viewers. `--mhc-color` is the state's colour,
 // `--mhc-soft` its tint behind the icon. Override `--mhc-<status>-color` in a theme
 // to change one.
+//
+// Text in the state's colour uses `--mhc-text`: the colour mixed half and half
+// with the theme's text colour. The light colours (amber, the shower blue) are
+// unreadable as text on white on their own (about 1.6:1 and 2.1:1); mixed, every
+// state is at least 4.9:1 on white and 6.1:1 on the dark card, while keeping its
+// hue. Fills, ticks and icons keep `--mhc-color`.
 export const statusColors = css`
   :host {
     --mhc-color: var(--mhc-idle-color, var(--grey-color, #9e9e9e));
@@ -39,5 +45,6 @@ export const statusColors = css`
   }
   :host {
     --mhc-soft: color-mix(in srgb, var(--mhc-color) 20%, transparent);
+    --mhc-text: color-mix(in oklab, var(--mhc-color) 50%, var(--primary-text-color));
   }
 `;

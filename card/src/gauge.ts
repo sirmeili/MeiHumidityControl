@@ -5,7 +5,7 @@ import { css, html, nothing, type TemplateResult } from "lit";
 
 import type { LayoutContext } from "./controls";
 import { fanIcon } from "./line";
-import { pausedNote, type StatusView } from "./status";
+import { pausedNote, referenceName, type StatusView } from "./status";
 
 function num(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -46,7 +46,7 @@ export function renderGauge(name: string, view: StatusView, ctx: LayoutContext):
   const peak = num(a.peak_humidity);
   // Without a reference, the run's peak is the other landmark.
   const mark = reference ?? (view.running ? peak : undefined);
-  const markLabel = reference !== undefined ? "Reference" : "Peak";
+  const markLabel = reference !== undefined ? (referenceName(ctx.hass, view) ?? "Reference") : "Peak";
 
   const values = [humidity, mark, stop].filter((v): v is number => v !== undefined);
   const lo = Math.max(0, Math.min(40, Math.floor(Math.min(...values, 100) - 5)));
@@ -58,7 +58,7 @@ export function renderGauge(name: string, view: StatusView, ctx: LayoutContext):
   else if (view.referencePaused) note = pausedNote(view);
   else if (humidity !== undefined && reference !== undefined) {
     const gap = Math.round(humidity - reference);
-    note = `${gap >= 0 ? "+" : "−"}${Math.abs(gap)} vs reference`;
+    note = `${gap >= 0 ? "+" : "−"}${Math.abs(gap)} vs ${markLabel}`;
   } else if (view.running && peak !== undefined) note = `peak ${pct(peak)}`;
 
   return html`
@@ -158,7 +158,7 @@ export const gaugeStyles = css`
     padding: 3px 8px;
     border-radius: 999px;
     background: var(--mhc-soft);
-    color: color-mix(in oklab, var(--mhc-color) 70%, var(--primary-text-color));
+    color: var(--mhc-text);
     white-space: nowrap;
   }
   .body {

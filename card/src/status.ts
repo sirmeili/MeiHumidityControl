@@ -151,6 +151,19 @@ export function statusLine(view: StatusView): string {
   return parts.join(" · ");
 }
 
+/** "Bedroom humidity" -> "Bedroom": the card's labels are short. */
+export function shortName(friendly: unknown, entityId: string): string {
+  const name = typeof friendly === "string" && friendly ? friendly : entityId.split(".")[1];
+  return name.replace(/[ _]humidity$/i, "") || name;
+}
+
+/** The reference sensor's short name, from the status's `reference_sensor`. */
+export function referenceName(hass: HomeAssistant, view: StatusView): string | undefined {
+  const id = view.attributes.reference_sensor;
+  if (typeof id !== "string" || !id) return undefined;
+  return shortName(hass.states[id]?.attributes.friendly_name, id);
+}
+
 export const PAUSED_NOTE = "comparison paused";
 
 /** "comparison paused · Window fan on": the note while the reference is paused. */

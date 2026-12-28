@@ -43,7 +43,12 @@ class StatusSensor(HumidityControlEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return dict(self.controller.status.attributes)
+        # The sensors' entity ids are for the card's graph, which reads their history.
+        return {
+            **self.controller.status.attributes,
+            "humidity_sensor": self.controller.humidity_sensor,
+            "reference_sensor": self.controller.reference,
+        }
 
 
 class RateSensor(HumidityControlEntity, SensorEntity):
