@@ -2,7 +2,10 @@ name: Tests
 
 on:
   push:
+    # Tags are tested by the release workflow, which calls this one.
+    branches: ["**"]
   pull_request:
+  workflow_call:
 
 jobs:
   pytest:
