@@ -104,6 +104,7 @@ class MeiHumidityControlCard extends LitElement {
     this.toggleAttribute("greyed", view.greyed);
     const device = this._config.device!;
     const ctx = {
+      hass: this.hass,
       controls: controlsFor(view, this.hass, device),
       call: (control: Control) => this._call(control),
     };

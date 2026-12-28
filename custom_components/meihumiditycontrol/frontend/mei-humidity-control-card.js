@@ -717,6 +717,7 @@ class MeiHumidityControlCard extends i {
         this.toggleAttribute("greyed", view.greyed);
         const device = this._config.device;
         const ctx = {
+            hass: this.hass,
             controls: controlsFor(view, this.hass, device),
             call: (control) => this._call(control),
         };

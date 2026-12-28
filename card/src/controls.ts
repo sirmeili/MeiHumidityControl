@@ -15,9 +15,10 @@ export interface Control {
   entityId: string;
 }
 
-/** What a layout gets besides the name and status: the controls to show, and
- * how to carry one out. */
+/** What a layout gets besides the name and status: hass (e.g. for history), the
+ * controls to show, and how to carry one out. */
 export interface LayoutContext {
+  hass: HomeAssistant;
   controls: Control[];
   call: (control: Control) => void;
 }
