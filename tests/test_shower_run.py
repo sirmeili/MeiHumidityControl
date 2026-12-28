@@ -44,9 +44,9 @@ def test_a_rise_slower_than_the_fast_rise_rate_starts_nothing():
 
 def test_a_brief_burst_of_fast_rise_starts_nothing():
     room = settled_room(Tuning(fast_rise_rate=0.8, hard_limit=95))
-    # Climbs 3% at 2 %/min, then flat: the rate is above 0.8 for under a minute.
-    room.play(1.5, ramp(60, 2))
-    room.play(10, 63)
+    # Climbs 6% in 1.5 minutes, then falls back to 62%: the rate is above 0.8
+    # for under a minute.
+    room.play(10, lambda t: {0.5: 62, 1.0: 64, 1.5: 66}.get(t, 62))
 
     above = [t for t, s in room.statuses if s.rate is not None and s.rate > 0.8]
     assert above and max(above) - min(above) < 1

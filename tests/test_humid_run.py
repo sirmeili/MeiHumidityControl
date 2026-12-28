@@ -96,6 +96,38 @@ def test_a_humid_run_that_climbs_less_than_the_rise_to_shower_stays_humid():
     assert room.status.value == "humid"
 
 
+def test_a_fast_rise_during_a_humid_run_makes_it_a_shower_run():
+    # Rise to shower out of reach, so only the fast rise can promote the run.
+    room = humid_run(Tuning(rise_to_shower=20, hard_limit=95, give_up_after=60))
+    room.play(5, 63)
+    assert room.status.value == "humid"
+
+    room.play(3, ramp(63, 2, top=69))  # 2 %/min: a fast rise, but only 6% up
+    room.play(2, 69)
+
+    assert room.status.value == "shower"
+    assert room.status.attributes["shower_run"] is True
+    assert room.status.attributes["reason"] == "above_reference"
+    assert len(room.times_of(FanOn)) == 1
+    assert room.times_of(FanOff) == []
+
+
+def test_the_hard_limit_during_a_humid_run_makes_it_a_shower_run():
+    room = humid_run(Tuning(rise_to_shower=20, hard_limit=64, give_up_after=60))
+    room.play(5, 63)
+    assert room.status.value == "humid"
+
+    room.humidity(64.5)  # above the hard limit, far too slowly for a fast rise
+    room.play(1.5, 64.5)
+    assert room.status.value == "humid", "promoted before two minutes above the limit"
+    room.play(1, 64.5)
+
+    assert room.status.value == "shower"
+    assert room.status.attributes["shower_run"] is True
+    assert len(room.times_of(FanOn)) == 1
+    assert room.times_of(FanOff) == []
+
+
 # -- ending: not helping --------------------------------------------------------------
 
 

@@ -3,8 +3,10 @@
 Modelled on docs/reference/blueprint_replay.py. Every recorded reading of the
 bathroom humidity, the reference and the pause entity is sent at its own
 timestamp, as the controller would send it, and a tick follows every 30
-seconds. The recorded fan state is the blueprint's doing and the recorded rate
-is the blueprint's Derivative helper, so neither is fed in.
+seconds; an unavailable or unknown reading is sent as None. The recorded fan
+state is the blueprint's doing, so it is not fed in. The recorded rate (the
+blueprint's Derivative helper) is not fed in either; with `probe_rate` the
+core's rate is read at each of its rows to compare.
 
 Before the window starts, the last value each entity had is sent as the
 starting state, so the window begins the way the controller would see it.
@@ -62,8 +64,7 @@ _HISTORY = _load()
 
 def _event(entity: str, state: str):
     if entity == BATH:
-        value = _number(state)
-        return None if value is None else HumiditySample(value)
+        return HumiditySample(_number(state))  # None while unavailable
     if entity == BEDROOM:
         return ReferenceSample(_number(state))
     if entity == RATE:

@@ -28,14 +28,6 @@ def minutes(delta: timedelta) -> float:
     return delta.total_seconds() / 60
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Spec conflict (see the #10 report): with the spec's 5-minute least-squares rate and "
-        "settled rate 0.15 %/min, run 1 is not settled before the second shower starts "
-        "(13:02), so the two showers share one run and the overall cap ends it at 15:12."
-    ),
-)
 def test_dec_27_two_showers_alert_counted_from_the_shower_end():
     result = replay("2026-12-27 12:00", "2026-12-27 16:00")
     runs = result.runs
@@ -109,13 +101,10 @@ def test_dec_22_slow_shower_is_caught():
     assert run.on <= at("2026-12-22 21:40") + timedelta(seconds=59), msg
     assert run.alerts == [], msg
     assert run.off is not None and run.off <= at("2026-12-22 22:30"), msg
-    # Difference from the blueprint: the core's run starts on "above the
-    # reference" with humidity already at 77.5% and peaks at 81.8%, under the
-    # 5% rise to shower, so it stays a humid run and ends quietly after 45 min
-    # (22:25, humidity 65.5%). The blueprint's run started at 75%, became a
-    # shower run, and ended settled at 22:27 at the same 65.5%. The fan's on
-    # and off times are within two minutes of each other and neither alerts.
-    assert abs(minutes(run.off - at("2026-12-22 22:27"))) <= 5, msg
+    # Like the blueprint's, the run starts at 75% on "above the reference",
+    # becomes a shower run once its peak is 5% up, and ends settled at 22:27.
+    assert run.off_decision.startswith("Off: settled"), msg
+    assert abs(minutes(run.off - at("2026-12-22 22:27"))) <= 2, msg
 
 
 def test_dec_20_fan_stays_on_through_the_plateau():
@@ -153,7 +142,9 @@ def test_rate_tracks_the_recorded_derivative_helper():
     # the recorded bath humidity, it must match what that helper recorded.
     result = replay("2026-12-17 04:20", "2026-12-27 23:59", probe_rate=True)
     known = [(t, recorded, ours) for t, recorded, ours in result.rates if ours is not None]
-    off = [(t, recorded, ours) for t, recorded, ours in known if abs(recorded - ours) > 0.01]
+    # Within a rounding step (the helper rounds a Decimal, the core a float).
+    off = [(t, recorded, ours) for t, recorded, ours in known if abs(recorded - ours) > 0.0101]
 
-    assert len(known) >= 0.99 * len(result.rates)
-    assert len(off) <= 0.01 * len(known), off[:20]
+    # Unknown only for the 2 minutes after the sensor came back from an outage.
+    assert len(known) >= 0.999 * len(result.rates)
+    assert off == []

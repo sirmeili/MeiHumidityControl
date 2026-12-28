@@ -99,7 +99,7 @@ class State:
     owed: bool | None = None  # fan on (True) / off (False) due while the fan was unavailable
 
 
-STATE_VERSION = 1
+STATE_VERSION = 2  # 2: the rate window holds the Derivative helper's state
 
 
 def initial_state() -> State:
@@ -234,6 +234,8 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
             run.shower_run = True
     elif run.shower_ended_at is None and humidity <= run.peak_humidity - SHOWER_ENDED_DROP:
         run.shower_ended_at = t
+    if fast_rise or hard_limit:  # a sign of a shower during a humid run
+        run.shower_run = True
 
     settled_now = (
         rate is not None

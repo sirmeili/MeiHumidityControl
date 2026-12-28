@@ -39,7 +39,26 @@ def test_rate_is_known_once_two_minutes_are_covered():
     room.humidity(55)
     room.play(2, ramp(55, 1))
 
-    assert room.status.rate == pytest.approx(1.0, abs=0.05)
+    # Like the Derivative helper, the part of the 5-minute window not yet
+    # covered counts as flat: 2 minutes at 1 %/min reads 0.4.
+    assert room.status.rate == pytest.approx(0.4, abs=0.01)
+
+
+def test_rate_decays_to_zero_once_a_sensor_that_reports_on_change_stops_changing():
+    room = Bathroom()
+    room.humidity(55)
+    room.play(10, 55)
+    room.play(6, ramp(55, 0.5, top=58))  # climbs to 58 by minute 6, then no more readings
+    assert room.status.rate == pytest.approx(0.5, abs=0.02)
+
+    rates = []
+    for _ in range(14):
+        room.play(0.5, 58)
+        rates.append(room.status.rate)
+
+    assert rates == sorted(rates, reverse=True)
+    assert 0 < rates[1] < 0.5
+    assert rates[-1] == 0
 
 
 def test_rate_is_the_slope_over_the_last_five_minutes():
