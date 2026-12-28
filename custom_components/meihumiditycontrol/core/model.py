@@ -82,6 +82,20 @@ class FanOff:
     pass
 
 
+@dataclass(frozen=True)
+class Alert:
+    """Send the alert: a shower run is not clearing.
+
+    `minutes_since_shower_ended` is None when the shower never ended (the overall
+    cap reached with the water still running). `minutes_more` is how long the fan
+    may stay on after this alert (0 when the run ends with it).
+    """
+
+    humidity: float
+    minutes_since_shower_ended: float | None
+    minutes_more: float
+
+
 # -- status --------------------------------------------------------------------
 
 

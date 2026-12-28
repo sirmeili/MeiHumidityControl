@@ -6,6 +6,7 @@ One entry point: ``step(state, event, now, tuning, config)`` returns
 
 from .engine import State, initial_state, step
 from .model import (
+    Alert,
     Config,
     FanOff,
     FanOn,
@@ -18,6 +19,7 @@ from .model import (
 )
 
 __all__ = [
+    "Alert",
     "Config",
     "FanOff",
     "FanOn",

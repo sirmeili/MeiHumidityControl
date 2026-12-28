@@ -39,6 +39,7 @@ def test_above_the_reference_and_rising_for_two_minutes_starts_a_humid_run():
     assert room.times_of(FanOn)[0] - rising_from == pytest.approx(2, abs=0.5)
     assert room.status.value == "humid"
     assert room.status.attributes["reason"] == "above_reference"
+    assert room.status.attributes["shower_run"] is False
 
 
 def test_humid_but_rising_slower_than_the_reference_rise_rate_starts_nothing():
@@ -82,6 +83,7 @@ def test_a_humid_run_whose_peak_climbs_by_the_rise_to_shower_becomes_a_shower_ru
     humidity_then = dict(room.statuses)[became_shower].attributes["peak_humidity"]
     assert humidity_then == pytest.approx(start + 5, abs=0.25)
     assert room.status.value == "shower"
+    assert room.status.attributes["shower_run"] is True
     assert room.status.attributes["reason"] == "above_reference"
     assert len(room.times_of(FanOn)) == 1
     assert room.times_of(FanOff) == []
