@@ -36,7 +36,7 @@ test.describe("gauge layout", () => {
     const card = await mountCard(page, gauge, helperHass({ referenceFriendlyName: "Bedroom humidity" }));
     await expect(card.locator(".bar")).toHaveAttribute(
       "aria-label",
-      "Humidity 59%, bedroom 55%, off at 58%",
+      "Humidity 59%, Bedroom 55%, off at 58%",
     );
   });
 

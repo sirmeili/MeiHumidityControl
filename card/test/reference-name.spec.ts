@@ -24,7 +24,7 @@ test("the gauge bar's screen-reader label uses the reference name", async ({ pag
   );
   await expect(card.locator(".bar")).toHaveAttribute(
     "aria-label",
-    "Humidity 59%, bed 55%, off at 58%",
+    "Humidity 59%, Bed 55%, off at 58%",
   );
 });
 

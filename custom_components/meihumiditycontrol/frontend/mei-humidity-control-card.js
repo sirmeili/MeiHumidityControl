@@ -356,6 +356,9 @@ function renderGauge(names, view, ctx) {
     // The legend's short label: the note already names the reference, and a long
     // name would wrap the legend past the card's rows.
     const markShort = reference !== undefined ? "Ref" : "Peak";
+    // The bar's screen-reader label: the reference's name as the card resolved it
+    // (a user's "Bed" stays "Bed"); the peak is a plain word mid-sentence.
+    const markSpoken = reference !== undefined ? markLabel : "peak";
     const values = [humidity, mark, stop].filter((v) => v !== undefined);
     const lo = Math.max(0, Math.min(40, Math.floor(Math.min(...values, 100) - 5)));
     const hi = Math.min(100, Math.max(90, Math.ceil(Math.max(...values, 0) + 5)));
@@ -389,7 +392,7 @@ function renderGauge(names, view, ctx) {
           <span class="big">${humidity === undefined ? "—" : pct(humidity)}</span>
           <span class="note" title=${noteTitle ?? note}>${note}</span>
         </div>
-        <div class="bar" role="img" aria-label=${barLabel(humidity, mark, markLabel, stop)}>
+        <div class="bar" role="img" aria-label=${barLabel(humidity, mark, markSpoken, stop)}>
           ${humidity === undefined ? A : b `<div class="fill" style="width:${x(humidity)}"></div>`}
           ${mark === undefined
         ? A
@@ -421,7 +424,7 @@ function renderGauge(names, view, ctx) {
 function barLabel(humidity, mark, markLabel, stop) {
     const parts = [humidity === undefined ? "Humidity unknown" : `Humidity ${pct(humidity)}`];
     if (mark !== undefined)
-        parts.push(`${markLabel.toLowerCase()} ${pct(mark)}`);
+        parts.push(`${markLabel} ${pct(mark)}`);
     if (stop !== undefined)
         parts.push(`off at ${pct(stop)}`);
     return parts.join(", ");
