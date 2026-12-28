@@ -107,6 +107,19 @@ test.describe("with no reference sensor, during a run", () => {
     await expect(card.locator(".graph .legend")).toBeAttached();
     await expect(card.locator(".key-reference")).toHaveCount(0);
   });
+
+});
+
+test("with no reference sensor, the graph subtitle doesn't use the reference name", async ({ page }) => {
+  // Idle, with a reference reading left over: only the missing sensor keeps the
+  // subtitle from comparing.
+  const card = await mountCard(
+    page,
+    cardConfig({ layout: "graph", reference_name: "Bed" }),
+    helperHass({ attributes: { reference_sensor: null } }),
+  );
+  await expect(card.locator(".sub")).toBeAttached();
+  await expect(card.locator(".sub")).not.toContainText("Bed");
 });
 
 test("while the reference is paused, the note and its tooltip don't use the reference name", async ({
