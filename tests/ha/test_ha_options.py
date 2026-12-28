@@ -119,11 +119,11 @@ async def test_the_status_names_the_pause_entities_that_are_on(hass: HomeAssista
     await add_helper(
         hass, reference=REFERENCE, pause_entities=[WINDOW_FAN, "binary_sensor.bath_window"]
     )
-    assert hass.states.get(STATUS).attributes["paused_by"] == ["Bath window"]
+    assert hass.states.get(STATUS).attributes["reference_paused_by"] == ["Bath window"]
 
     hass.states.async_set(WINDOW_FAN, "on", {"friendly_name": "Window fan"})
     await hass.async_block_till_done()
-    assert hass.states.get(STATUS).attributes["paused_by"] == ["Bath window", "Window fan"]
+    assert hass.states.get(STATUS).attributes["reference_paused_by"] == ["Bath window", "Window fan"]
 
 
 async def test_a_humid_spell_over_the_reference_starts_a_humid_run(

@@ -60,7 +60,7 @@ export interface StatusView {
   humidity?: number;
   referencePaused: boolean;
   /** Friendly names of the pause entities that are on. */
-  pausedBy: string[];
+  referencePausedBy: string[];
   /** The fan is on / off; undefined while it is unavailable. */
   fanOn?: boolean;
   /** The time part of the line, e.g. "18 min" or "off in 7 min". */
@@ -95,7 +95,7 @@ export function readStatus(state: HassEntityState | undefined, now: number): Sta
       running: false,
       greyed: true,
       referencePaused: false,
-      pausedBy: [],
+      referencePausedBy: [],
       attributes: {},
     };
   }
@@ -127,8 +127,8 @@ export function readStatus(state: HassEntityState | undefined, now: number): Sta
         : undefined,
     humidity: humidityGone ? undefined : number(a.humidity),
     referencePaused: a.reference_paused === true,
-    pausedBy: Array.isArray(a.paused_by)
-      ? a.paused_by.filter((n): n is string => typeof n === "string")
+    referencePausedBy: Array.isArray(a.reference_paused_by)
+      ? a.reference_paused_by.filter((n): n is string => typeof n === "string")
       : [],
     fanOn: typeof a.fan_on === "boolean" ? a.fan_on : undefined,
     timeText,
@@ -168,7 +168,7 @@ export const PAUSED_NOTE = "comparison paused";
 
 /** "comparison paused · Window fan on": the note while the reference is paused. */
 export function pausedNote(view: StatusView): string {
-  return view.pausedBy.length
-    ? `${PAUSED_NOTE} · ${view.pausedBy.join(", ")} on`
+  return view.referencePausedBy.length
+    ? `${PAUSED_NOTE} · ${view.referencePausedBy.join(", ")} on`
     : PAUSED_NOTE;
 }

@@ -106,7 +106,7 @@ Percentages are relative humidity points.
 | Drop from peak | 5% | How far below the peak the room must fall before it can count as settled. |
 | Settled rate | 0.15 %/min | Settled means humidity falls no faster than this (and isn't rising)… |
 | Settled for | 3 min | …for this long. A settled room ends the run, even on a humid day. |
-| Minimum run time | 10 min | No run ends sooner than this, so the fan doesn't flicker. |
+| Minimum run time | 10 min | No run ends by itself sooner than this, so the fan doesn't flicker. Stop, turning the fan off, hands off and the overall cap still end it at once. |
 | Alert after the shower | 45 min | A shower run still not clear this long after the shower ended alerts you. A run that isn't a shower run turns the fan off quietly this long after it started. |
 | Extra run time after alert | 60 min | How long the fan keeps going after an alert before it turns off. |
 | Never run longer than | 180 min | The overall cap: the fan never runs longer than this, counted from when it came on. You get an alert if none was sent yet. |
@@ -129,9 +129,9 @@ A shower counts as ended once humidity is 2% below the peak. A new peak means a 
 | `not_clearing` | A shower run that wasn't clear by "alert after the shower". The alert has been sent, and the fan is on its extra run time. |
 | `hands_off` | Automatic control is off. The helper starts nothing, switches nothing and tracks nothing. |
 
-A missing humidity sensor isn't a status value. While the sensor is gone, the status stays as it is and the `humidity_available` attribute is `false`. A run in progress keeps the fan on and ends at the overall cap if the sensor doesn't come back. The status itself is `unavailable` only if the helper has failed.
+A missing humidity sensor isn't a status value. While the sensor is gone, the status stays as it is and the `humidity_available` attribute is `false`. A run in progress keeps the fan on and, if the sensor doesn't come back, ends only on time: at the overall cap, when a manual run's time is up, or when the extra run time after an alert is over. The status itself is `unavailable` only if the helper has failed.
 
-The **reference is paused** while any pause entity is on. That shows as the `reference_paused` and `paused_by` attributes, and as a "comparison paused" note on the card. It isn't a status value. Fast rise and the hard limit still start the fan while the reference is paused.
+The **reference is paused** while any pause entity is on. That shows as the `reference_paused` and `reference_paused_by` attributes, and as a "comparison paused" note on the card. It isn't a status value. Fast rise and the hard limit still start the fan while the reference is paused.
 
 Other attributes:
 

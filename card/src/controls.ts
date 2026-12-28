@@ -23,8 +23,16 @@ export interface LayoutContext {
   call: (control: Control) => void;
 }
 
+/** The helper's Manual run time number entity, whose value labels the Run button. */
+export function manualRunTimeEntity(
+  hass: HomeAssistant,
+  deviceId: string | undefined,
+): string | undefined {
+  return findEntity(hass, deviceId, "manual_run_time");
+}
+
 function manualRunTime(hass: HomeAssistant, deviceId: string): number | undefined {
-  const id = findEntity(hass, deviceId, "manual_run_time");
+  const id = manualRunTimeEntity(hass, deviceId);
   const value = id ? Number(hass.states[id]?.state) : NaN;
   return Number.isFinite(value) ? value : undefined;
 }

@@ -310,21 +310,21 @@ def test_the_status_names_the_pause_entities_that_are_on():
     room = Bathroom(None, config)
     room.reference(45)
     room.humidity(60)
-    assert room.status.attributes["paused_by"] == []
+    assert room.status.attributes["reference_paused_by"] == []
 
     room.pause("fan.window_fan", True)
     room.pause("binary_sensor.window", True)
-    assert room.status.attributes["paused_by"] == ["Window fan", "Window"]
+    assert room.status.attributes["reference_paused_by"] == ["Window fan", "Window"]
 
     room.pause("fan.window_fan", False)
-    assert room.status.attributes["paused_by"] == ["Window"]
+    assert room.status.attributes["reference_paused_by"] == ["Window"]
 
 
 def test_a_pause_entity_with_no_name_is_named_by_its_entity_id():
     room = humid_day()
     room.pause("fan.window_fan", True)
 
-    assert room.status.attributes["paused_by"] == ["fan.window_fan"]
+    assert room.status.attributes["reference_paused_by"] == ["fan.window_fan"]
 
 
 def test_a_fast_rise_still_starts_a_shower_run_while_the_reference_is_paused():

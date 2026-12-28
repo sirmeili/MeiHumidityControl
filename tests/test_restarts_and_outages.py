@@ -406,7 +406,9 @@ def test_a_run_saved_by_the_previous_version_resumes():
     assert actions == []
     assert status.value == "shower"
     assert status.attributes["reason"] == "fast_rise"
-    assert status.attributes["started_at"] == datetime(2026, 12, 18, 10, 13, 30, tzinfo=timezone.utc)
+    assert status.attributes["started_at"] == datetime(
+        2026, 12, 18, 10, 13, 30, tzinfo=timezone.utc
+    )
     assert status.attributes["peak_humidity"] == 85
     # Extend's 15 min are kept on the alert clock and the overall cap.
     assert status.attributes["alert_due_at"] == datetime(2026, 12, 18, 11, 25, tzinfo=timezone.utc)

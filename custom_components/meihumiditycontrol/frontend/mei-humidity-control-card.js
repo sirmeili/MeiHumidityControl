@@ -82,7 +82,7 @@ function readStatus(state, now) {
             running: false,
             greyed: true,
             referencePaused: false,
-            pausedBy: [],
+            referencePausedBy: [],
             attributes: {},
         };
     }
@@ -113,8 +113,8 @@ function readStatus(state, now) {
                 : undefined,
         humidity: humidityGone ? undefined : number$1(a.humidity),
         referencePaused: a.reference_paused === true,
-        pausedBy: Array.isArray(a.paused_by)
-            ? a.paused_by.filter((n) => typeof n === "string")
+        referencePausedBy: Array.isArray(a.reference_paused_by)
+            ? a.reference_paused_by.filter((n) => typeof n === "string")
             : [],
         fanOn: typeof a.fan_on === "boolean" ? a.fan_on : undefined,
         timeText,
@@ -153,8 +153,8 @@ function referenceName(hass, view) {
 const PAUSED_NOTE = "comparison paused";
 /** "comparison paused · Window fan on": the note while the reference is paused. */
 function pausedNote(view) {
-    return view.pausedBy.length
-        ? `${PAUSED_NOTE} · ${view.pausedBy.join(", ")} on`
+    return view.referencePausedBy.length
+        ? `${PAUSED_NOTE} · ${view.referencePausedBy.join(", ")} on`
         : PAUSED_NOTE;
 }
 
@@ -162,8 +162,12 @@ function pausedNote(view) {
 // while running, Run (labelled with the manual run time) while idle, and Resume
 // plus Turn off (if the fan is on) while hands off. Each presses one of the
 // helper's own entities, found on its device by translation key.
+/** The helper's Manual run time number entity, whose value labels the Run button. */
+function manualRunTimeEntity(hass, deviceId) {
+    return findEntity(hass, deviceId, "manual_run_time");
+}
 function manualRunTime(hass, deviceId) {
-    const id = findEntity(hass, deviceId, "manual_run_time");
+    const id = manualRunTimeEntity(hass, deviceId);
     const value = id ? Number(hass.states[id]?.state) : NaN;
     return Number.isFinite(value) ? value : undefined;
 }
@@ -1137,7 +1141,7 @@ class MeiHumidityControlCard extends i {
     `;
     }
     _manualRunTimeChanged(old) {
-        const id = findEntity(this.hass, this._config?.device, "manual_run_time");
+        const id = manualRunTimeEntity(this.hass, this._config?.device);
         return id !== undefined && old.states[id] !== this.hass.states[id];
     }
     _call(control) {

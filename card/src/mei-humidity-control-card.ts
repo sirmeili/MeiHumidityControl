@@ -4,7 +4,7 @@
 
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
-import { controlsFor, type Control } from "./controls";
+import { controlsFor, manualRunTimeEntity, type Control } from "./controls";
 import "./editor";
 import { gaugeStyles } from "./gauge";
 import type { HomeAssistant } from "./hass";
@@ -116,7 +116,7 @@ class MeiHumidityControlCard extends LitElement {
   }
 
   private _manualRunTimeChanged(old: HomeAssistant): boolean {
-    const id = findEntity(this.hass!, this._config?.device, "manual_run_time");
+    const id = manualRunTimeEntity(this.hass!, this._config?.device);
     return id !== undefined && old.states[id] !== this.hass!.states[id];
   }
 

@@ -104,7 +104,7 @@ class State:
 
     window: RateWindow = field(default_factory=RateWindow)
     reference: float | None = None
-    paused_by: list[str] = field(default_factory=list)  # pause entities that are on
+    reference_paused_by: list[str] = field(default_factory=list)  # pause entities that are on
     fast_rise: StartClock = field(default_factory=StartClock)
     hard_limit: StartClock = field(default_factory=StartClock)
     above_reference: StartClock = field(default_factory=StartClock)
@@ -119,7 +119,7 @@ class State:
 
 
 # 3: no rate window (it starts afresh at every Started); a run has one kind and its
-#    Extend offsets in one place; run ids are start times.
+#    Extend offsets in one place; run ids are start times; reference_paused_by.
 STATE_VERSION = 3
 NOT_SAVED = ("window",)  # rebuilt at every Started, so saving it would only cost writes
 
@@ -160,8 +160,10 @@ def load_state(data: dict[str, Any] | None) -> State:
 
 def _from_version_2(saved: dict[str, Any]) -> dict[str, Any]:
     """Version 2 spread a run's kind over `manual` and `shower_run`, kept its Extend
-    offsets as `extra_*` fields and counted runs in `runs`."""
+    offsets as `extra_*` fields, counted runs in `runs` and called the pause entities
+    that are on `paused_by`."""
     saved["last_run_id"] = saved.pop("runs", 0)
+    saved["reference_paused_by"] = saved.pop("paused_by", [])
     if saved["run"] is not None:
         run = dict(saved["run"])
         manual, shower_run = run.pop("manual", False), run.pop("shower_run", True)
@@ -194,10 +196,10 @@ def step(
     elif isinstance(event, ReferenceSample):
         s.reference = event.value
     elif isinstance(event, PauseChanged):
-        if event.on and event.entity_id not in s.paused_by:
-            s.paused_by.append(event.entity_id)
-        elif not event.on and event.entity_id in s.paused_by:
-            s.paused_by.remove(event.entity_id)
+        if event.on and event.entity_id not in s.reference_paused_by:
+            s.reference_paused_by.append(event.entity_id)
+        elif not event.on and event.entity_id in s.reference_paused_by:
+            s.reference_paused_by.remove(event.entity_id)
     elif isinstance(event, Tick):
         s.window.tick(t)
     elif isinstance(event, Started):
@@ -263,13 +265,14 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         elif hard_limit:
             _start(
                 s, t, humidity, "hard_limit",
-                f"On: humidity {_one_decimal(humidity)}% is above the {_one_decimal(tuning.hard_limit)}% limit",
+                f"On: humidity {_rounded(humidity)}% is above the "
+                f"{_rounded(tuning.hard_limit)}% limit",
                 actions,
             )
         elif above_reference:
             _start(
                 s, t, humidity, "above_reference",
-                f"On: humidity {_one_decimal(humidity)}% is {_one_decimal(humidity - reference)}% above "
+                f"On: humidity {_rounded(humidity)}% is {_rounded(humidity - reference)}% above "
                 f"{config.reference_name} and rising",
                 actions,
                 kind=RunKind.HUMID,
@@ -318,15 +321,16 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
     if past_minimum and back_to_reference:
         _end(
             s,
-            f"Off: back within {_one_decimal(tuning.above_reference_to_stop)}% of {config.reference_name}",
+            f"Off: back within {_rounded(tuning.above_reference_to_stop)}% of "
+            f"{config.reference_name}",
             actions,
         )
         return
     if past_minimum and settled:
         _end(
             s,
-            f"Off: settled at {_one_decimal(humidity)}%, "
-            f"{_one_decimal(run.peak_humidity - humidity)}% below the peak",
+            f"Off: settled at {_rounded(humidity)}%, "
+            f"{_rounded(run.peak_humidity - humidity)}% below the peak",
             actions,
         )
         return
@@ -341,8 +345,8 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
     if run.alert_sent_at is not None and t >= _extra_time_ends_at(run, tuning):
         _end(
             s,
-            f"Off: still {_one_decimal(humidity)}% after "
-            f"{_one_decimal(tuning.extra_run_time_after_alert)} min of extra run time",
+            f"Off: still {_rounded(humidity)}% after "
+            f"{_rounded(tuning.extra_run_time_after_alert)} min of extra run time",
             actions,
         )
         return
@@ -358,14 +362,14 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         if t >= _give_up_at(run, tuning) and not _helping(run, humidity, tuning):
             _end(
                 s,
-                f"Off: not helping, humidity down less than {_one_decimal(tuning.must_drop_by)}% "
-                f"after {_one_decimal(tuning.give_up_after)} min",
+                f"Off: not helping, humidity down less than {_rounded(tuning.must_drop_by)}% "
+                f"after {_rounded(tuning.give_up_after)} min",
                 actions,
             )
         elif t >= _no_shower_ends_at(run, tuning):
             _end(
                 s,
-                f"Off: no shower and not clear after {_one_decimal(tuning.alert_after_shower)} min",
+                f"Off: no shower and not clear after {_rounded(tuning.alert_after_shower)} min",
                 actions,
             )
 
@@ -387,12 +391,12 @@ def _decide_without_humidity(s, t, tuning, actions) -> None:
     elif run.alert_sent_at is not None and t >= _extra_time_ends_at(run, tuning):
         _end(
             s,
-            f"Off: {_one_decimal(tuning.extra_run_time_after_alert)} min of extra run time are up, "
+            f"Off: {_rounded(tuning.extra_run_time_after_alert)} min of extra run time are up, "
             "the humidity sensor is unavailable",
             actions,
         )
     elif run.kind is RunKind.MANUAL and t >= _manual_ends_at(run, tuning):
-        _end(s, f"Off: manual run time of {_one_decimal(tuning.manual_run_time)} min is up", actions)
+        _end(s, f"Off: manual run time of {_rounded(tuning.manual_run_time)} min is up", actions)
 
 
 def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> None:
@@ -409,17 +413,18 @@ def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> 
     elif humidity > tuning.hard_limit:
         _convert(
             s, t, humidity, "hard_limit",
-            f"{up}, humidity {_one_decimal(humidity)}% is above the {_one_decimal(tuning.hard_limit)}% limit",
+            f"{up}, humidity {_rounded(humidity)}% is above the "
+            f"{_rounded(tuning.hard_limit)}% limit",
         )
     elif reference is not None and humidity - reference > tuning.above_reference_to_start:
         _convert(
             s, t, humidity, "above_reference",
-            f"{up}, humidity {_one_decimal(humidity)}% is {_one_decimal(humidity - reference)}% above "
+            f"{up}, humidity {_rounded(humidity)}% is {_rounded(humidity - reference)}% above "
             f"{config.reference_name}",
             kind=RunKind.HUMID,
         )
     else:
-        _end(s, f"Off: manual run time of {_one_decimal(tuning.manual_run_time)} min is up", actions)
+        _end(s, f"Off: manual run time of {_rounded(tuning.manual_run_time)} min is up", actions)
 
 
 def _convert(s, t, humidity, reason, decision, kind=RunKind.SHOWER) -> None:
@@ -500,7 +505,7 @@ def _started(s, t, event, actions) -> None:
     controller sends the ones it is set up with again (Configure may have
     taken one out while it was on)."""
     s.window = RateWindow()
-    s.paused_by = []
+    s.reference_paused_by = []
     s.started_at = t
     s.fan_available = event.fan_on is not None
     s.owed = None
@@ -540,11 +545,11 @@ def _alert(s, t, humidity, minutes_more, actions) -> None:
         s.last_decision = "Not clearing: the humidity sensor is unavailable"
     elif run.shower_ended_at is None:
         since = None
-        s.last_decision = f"Not clearing: still {_one_decimal(humidity)}%, the shower never ended"
+        s.last_decision = f"Not clearing: still {_rounded(humidity)}%, the shower never ended"
     else:
         since = (t - run.shower_ended_at) / 60
         s.last_decision = (
-            f"Not clearing: still {_one_decimal(humidity)}% {since:.0f} min after the shower"
+            f"Not clearing: still {_rounded(humidity)}% {since:.0f} min after the shower"
         )
     actions.append(
         Alert(
@@ -558,9 +563,7 @@ def _alert(s, t, humidity, minutes_more, actions) -> None:
 
 def _alert_due_at(run: Run, tuning: Tuning) -> float | None:
     """When a shower run goes not clearing; None if it can't (yet)."""
-    if run.kind is not RunKind.SHOWER or run.alert_sent_at is not None:
-        return None
-    if run.shower_ended_at is None:
+    if run.kind is not RunKind.SHOWER or run.alert_sent_at is not None or run.shower_ended_at is None:
         return None
     return run.shower_ended_at + tuning.alert_after_shower * 60 + run.extra.alert
 
@@ -642,7 +645,11 @@ def _minimum_ends_at(run: Run, tuning: Tuning) -> float:
 
 
 def _end_at_cap(s, tuning, actions) -> None:
-    _end(s, f"Off: on for {_one_decimal(tuning.never_run_longer_than)} min, the longest allowed", actions)
+    _end(
+        s,
+        f"Off: on for {_rounded(tuning.never_run_longer_than)} min, the longest allowed",
+        actions,
+    )
 
 
 def _end(s, decision, actions) -> None:
@@ -653,7 +660,7 @@ def _end(s, decision, actions) -> None:
 
 def _usable_reference(s: State, config: Config) -> float | None:
     """The reference, unless there is none, it is unavailable or it is paused."""
-    if not config.has_reference or s.paused_by:
+    if not config.has_reference or s.reference_paused_by:
         return None
     return s.reference
 
@@ -683,8 +690,8 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
         "peak_humidity": run.peak_humidity if run else None,
         "stop_target": stop_target,
         "reference_humidity": s.reference if config.has_reference else None,
-        "reference_paused": bool(s.paused_by),
-        "paused_by": [config.pause_names.get(e, e) for e in s.paused_by],
+        "reference_paused": bool(s.reference_paused_by),
+        "reference_paused_by": [config.pause_names.get(e, e) for e in s.reference_paused_by],
         "humidity": s.window.humidity,
         "humidity_available": s.window.humidity is not None,
         "fan_on": s.fan_on,
@@ -704,6 +711,7 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
     return Status(value=value, attributes=attributes, rate=rate)
 
 
-def _one_decimal(value: float) -> str:
-    """A humidity for a sentence: at most one decimal, no trailing zero."""
+def _rounded(value: float) -> str:
+    """A humidity (or a setting) rounded for a sentence: at most one decimal, no
+    trailing zero."""
     return f"{round(value, 1):g}"
