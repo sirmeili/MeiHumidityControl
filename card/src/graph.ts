@@ -5,7 +5,7 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 
 import type { HassHistoryState, HomeAssistant } from "./hass";
-import { minutes, PAUSED_NOTE, referencePausedByText, shortName, type StatusView } from "./status";
+import { minutes, PAUSED_NOTE, referencePausedByText, type CardNames, type StatusView } from "./status";
 
 export const GRAPH_MINUTES = 60;
 const WINDOW_MS = GRAPH_MINUTES * 60 * 1000;
@@ -85,11 +85,14 @@ class MeiHumidityControlGraph extends LitElement {
     hass: { attribute: false },
     view: { attribute: false },
     name: {},
+    referenceName: {},
   };
 
   hass?: HomeAssistant;
   view?: StatusView;
   name = "";
+  /** What the card calls the reference; unset with no reference sensor. */
+  referenceName?: string;
 
   private _humidity = new Series();
   private _reference = new Series();
@@ -150,14 +153,12 @@ class MeiHumidityControlGraph extends LitElement {
     this._humidity.trim(from);
     this._reference.trim(from);
 
-    const [humidityId, referenceId] = this._ids;
+    const [humidityId] = this._ids;
     const sensorNow = humidityId ? number(this.hass.states[humidityId]?.state) : undefined;
     const humidity = view.greyedBecause === "humidity unavailable" ? undefined : (view.humidity ?? sensorNow);
     const stop = view.running ? attr<number>(view, "stop_target", "number") : undefined;
     const startedAt = view.running ? time(view.attributes.started_at) : undefined;
-    const referenceName = referenceId
-      ? shortName(this.hass.states[referenceId]?.attributes.friendly_name, referenceId)
-      : undefined;
+    const referenceName = this.referenceName;
 
     // The humidity scale: everything drawn, padded, at least MIN_SPAN tall.
     const values = [
@@ -397,11 +398,12 @@ if (!customElements.get("mei-humidity-control-graph")) {
   customElements.define("mei-humidity-control-graph", MeiHumidityControlGraph);
 }
 
-export function renderGraph(name: string, view: StatusView, hass: HomeAssistant): TemplateResult {
+export function renderGraph(names: CardNames, view: StatusView, hass: HomeAssistant): TemplateResult {
   return html`<mei-humidity-control-graph
     .hass=${hass}
     .view=${view}
-    .name=${name}
+    .name=${names.title}
+    .referenceName=${names.reference}
     ?greyed=${view.greyed}
   ></mei-humidity-control-graph>`;
 }

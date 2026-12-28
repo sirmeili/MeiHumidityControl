@@ -53,14 +53,26 @@ function deviceName(hass: HomeAssistant, deviceId: string): string {
 export interface CardNames {
   /** The card's title. */
   title: string;
+  /** What the card calls the reference; undefined while the status names no
+   * reference sensor. */
+  reference?: string;
 }
 
 /** The one place the card's names are worked out; the layouts take them. */
 export function cardNames(
   hass: HomeAssistant,
-  config: { device: string; name?: string },
+  config: { device: string; name?: string; reference_name?: string },
+  view: StatusView,
 ): CardNames {
-  return { title: setName(config.name) ?? deviceName(hass, config.device) };
+  const referenceId = view.attributes.reference_sensor;
+  return {
+    title: setName(config.name) ?? deviceName(hass, config.device),
+    reference:
+      typeof referenceId === "string" && referenceId
+        ? (setName(config.reference_name) ??
+          shortName(hass.states[referenceId]?.attributes.friendly_name, referenceId))
+        : undefined,
+  };
 }
 
 /** A name from the card's settings, trimmed; undefined when nothing is left. */
@@ -172,16 +184,9 @@ export function statusLine(view: StatusView): string {
 }
 
 /** "Bedroom humidity" -> "Bedroom": the card's labels are short. */
-export function shortName(friendly: unknown, entityId: string): string {
+function shortName(friendly: unknown, entityId: string): string {
   const name = typeof friendly === "string" && friendly ? friendly : entityId.split(".")[1];
   return name.replace(/[ _]humidity$/i, "") || name;
-}
-
-/** The reference sensor's short name, from the status's `reference_sensor`. */
-export function referenceName(hass: HomeAssistant, view: StatusView): string | undefined {
-  const id = view.attributes.reference_sensor;
-  if (typeof id !== "string" || !id) return undefined;
-  return shortName(hass.states[id]?.attributes.friendly_name, id);
 }
 
 export const PAUSED_NOTE = "comparison paused";

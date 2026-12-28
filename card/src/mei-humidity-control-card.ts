@@ -19,6 +19,9 @@ export interface CardConfig {
   layout?: string;
   /** The card's title; empty or unset means the device's name. */
   name?: string;
+  /** What the card calls the reference; empty or unset means the reference
+   * sensor's name. */
+  reference_name?: string;
 }
 
 const TICK_MS = 30 * 1000;
@@ -105,7 +108,11 @@ class MeiHumidityControlCard extends LitElement {
     this.setAttribute("status", view.value);
     this.toggleAttribute("greyed", view.greyed);
     const device = this._config.device!;
-    const names = cardNames(this.hass, { device, name: this._config.name });
+    const names = cardNames(
+      this.hass,
+      { device, name: this._config.name, reference_name: this._config.reference_name },
+      view,
+    );
     const ctx = {
       hass: this.hass,
       controls: controlsFor(view, this.hass, device),
@@ -113,7 +120,7 @@ class MeiHumidityControlCard extends LitElement {
     };
     return html`
       <ha-card @click=${() => this._moreInfo(id)} tabindex="0">
-        ${this._layout.render(names.title, view, ctx)}
+        ${this._layout.render(names, view, ctx)}
       </ha-card>
     `;
   }

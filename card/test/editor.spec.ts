@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 import { cardConfig, helperHass, mountEditor } from "./harness";
 
-test("the editor asks for the device, the card's name, then the layout", async ({ page }) => {
+test("the editor asks for the device, the card's name, the reference name, then the layout", async ({ page }) => {
   const form = await mountEditor(page, cardConfig({ layout: "gauge" }), helperHass());
   const fields = await form.evaluate((el: any) =>
     el.schema.map((s: { name: string }) => [s.name, el.computeLabel(s)]),
@@ -12,6 +12,7 @@ test("the editor asks for the device, the card's name, then the layout", async (
   expect(fields).toEqual([
     ["device", "Humidity control device"],
     ["name", "Name"],
+    ["reference_name", "Reference name"],
     ["layout", "Layout"],
   ]);
 });
@@ -55,4 +56,31 @@ test("entering a name in the editor sends it in the config", async ({ page }) =>
     return sent;
   });
   expect(config).toEqual(cardConfig({ layout: "gauge", name: "Bath" }));
+});
+
+test("the editor's reference name field is optional", async ({ page }) => {
+  const form = await mountEditor(page, cardConfig({ layout: "gauge" }), helperHass());
+  const field = await form.evaluate((el: any) =>
+    el.schema.find((s: { name: string }) => s.name === "reference_name"),
+  );
+  expect(field).toMatchObject({ selector: { text: {} } });
+  expect(field.required).toBeFalsy();
+});
+
+test("entering a reference name in the editor sends it in the config", async ({ page }) => {
+  const form = await mountEditor(page, cardConfig({ layout: "gauge" }), helperHass());
+  const config = await form.evaluate((el: any) => {
+    const sent = new Promise((resolve) =>
+      el.getRootNode().host.addEventListener("config-changed", (e: CustomEvent) =>
+        resolve(e.detail.config),
+      ),
+    );
+    el.dispatchEvent(
+      new CustomEvent("value-changed", {
+        detail: { value: { ...el.data, reference_name: "Bed" } },
+      }),
+    );
+    return sent;
+  });
+  expect(config).toEqual(cardConfig({ layout: "gauge", reference_name: "Bed" }));
 });
