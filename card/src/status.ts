@@ -43,9 +43,29 @@ export function firstDevice(hass: HomeAssistant): string | undefined {
   )?.device_id ?? undefined;
 }
 
-export function deviceName(hass: HomeAssistant, deviceId: string): string {
+function deviceName(hass: HomeAssistant, deviceId: string): string {
   const device = hass.devices?.[deviceId];
   return device?.name_by_user || device?.name || "Humidity control";
+}
+
+/** The names the card shows, from its settings or, where one is unset, empty
+ * or only spaces, from Home Assistant. */
+export interface CardNames {
+  /** The card's title. */
+  title: string;
+}
+
+/** The one place the card's names are worked out; the layouts take them. */
+export function cardNames(
+  hass: HomeAssistant,
+  config: { device: string; name?: string },
+): CardNames {
+  return { title: setName(config.name) ?? deviceName(hass, config.device) };
+}
+
+/** A name from the card's settings, trimmed; undefined when nothing is left. */
+function setName(value: unknown): string | undefined {
+  return typeof value === "string" ? value.trim() || undefined : undefined;
 }
 
 export interface StatusView {

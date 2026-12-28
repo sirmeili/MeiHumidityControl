@@ -1,4 +1,4 @@
-// The card's visual editor: the helper's device and the layout, nothing else.
+// The card's visual editor: the helper's device, the card's name and the layout.
 
 import { LitElement, html, nothing } from "lit";
 
@@ -9,16 +9,20 @@ import { CARD_TYPE, DOMAIN } from "./status";
 interface EditorConfig {
   type: string;
   device?: string;
+  name?: string;
   layout?: string;
 }
 
 const LABELS: Record<string, string> = {
   device: "Humidity control device",
+  name: "Name",
   layout: "Layout",
 };
 
 const schema = () => [
   { name: "device", required: true, selector: { device: { integration: DOMAIN } } },
+  // Optional; left empty, the card uses the device's name.
+  { name: "name", selector: { text: {} } },
   {
     name: "layout",
     required: true,

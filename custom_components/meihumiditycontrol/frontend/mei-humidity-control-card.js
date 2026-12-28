@@ -56,6 +56,14 @@ function deviceName(hass, deviceId) {
     const device = hass.devices?.[deviceId];
     return device?.name_by_user || device?.name || "Humidity control";
 }
+/** The one place the card's names are worked out; the layouts take them. */
+function cardNames(hass, config) {
+    return { title: setName(config.name) ?? deviceName(hass, config.device) };
+}
+/** A name from the card's settings, trimmed; undefined when nothing is left. */
+function setName(value) {
+    return typeof value === "string" ? value.trim() || undefined : undefined;
+}
 function time$1(value) {
     if (typeof value !== "string" && typeof value !== "number")
         return undefined;
@@ -971,13 +979,16 @@ const LAYOUTS = {
 };
 const DEFAULT_LAYOUT = "line";
 
-// The card's visual editor: the helper's device and the layout, nothing else.
+// The card's visual editor: the helper's device, the card's name and the layout.
 const LABELS = {
     device: "Humidity control device",
+    name: "Name",
     layout: "Layout",
 };
 const schema = () => [
     { name: "device", required: true, selector: { device: { integration: DOMAIN } } },
+    // Optional; left empty, the card uses the device's name.
+    { name: "name", selector: { text: {} } },
     {
         name: "layout",
         required: true,
@@ -1151,6 +1162,7 @@ class MeiHumidityControlCard extends i {
         this.setAttribute("status", view.value);
         this.toggleAttribute("greyed", view.greyed);
         const device = this._config.device;
+        const names = cardNames(this.hass, { device, name: this._config.name });
         const ctx = {
             hass: this.hass,
             controls: controlsFor(view, this.hass, device),
@@ -1158,7 +1170,7 @@ class MeiHumidityControlCard extends i {
         };
         return b `
       <ha-card @click=${() => this._moreInfo(id)} tabindex="0">
-        ${this._layout.render(deviceName(this.hass, device), view, ctx)}
+        ${this._layout.render(names.title, view, ctx)}
       </ha-card>
     `;
     }

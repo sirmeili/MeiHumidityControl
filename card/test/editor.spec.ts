@@ -4,13 +4,14 @@ import { expect, test } from "@playwright/test";
 
 import { cardConfig, helperHass, mountEditor } from "./harness";
 
-test("the editor asks for the device, then the layout", async ({ page }) => {
+test("the editor asks for the device, the card's name, then the layout", async ({ page }) => {
   const form = await mountEditor(page, cardConfig({ layout: "gauge" }), helperHass());
   const fields = await form.evaluate((el: any) =>
     el.schema.map((s: { name: string }) => [s.name, el.computeLabel(s)]),
   );
   expect(fields).toEqual([
     ["device", "Humidity control device"],
+    ["name", "Name"],
     ["layout", "Layout"],
   ]);
 });
@@ -29,4 +30,29 @@ test("changing a value in the editor sends the new config", async ({ page }) => 
     return sent;
   });
   expect(config).toEqual(cardConfig({ layout: "graph" }));
+});
+
+test("the editor's name field is optional", async ({ page }) => {
+  const form = await mountEditor(page, cardConfig({ layout: "gauge" }), helperHass());
+  const name = await form.evaluate((el: any) =>
+    el.schema.find((s: { name: string }) => s.name === "name"),
+  );
+  expect(name).toMatchObject({ selector: { text: {} } });
+  expect(name.required).toBeFalsy();
+});
+
+test("entering a name in the editor sends it in the config", async ({ page }) => {
+  const form = await mountEditor(page, cardConfig({ layout: "gauge" }), helperHass());
+  const config = await form.evaluate((el: any) => {
+    const sent = new Promise((resolve) =>
+      el.getRootNode().host.addEventListener("config-changed", (e: CustomEvent) =>
+        resolve(e.detail.config),
+      ),
+    );
+    el.dispatchEvent(
+      new CustomEvent("value-changed", { detail: { value: { ...el.data, name: "Bath" } } }),
+    );
+    return sent;
+  });
+  expect(config).toEqual(cardConfig({ layout: "gauge", name: "Bath" }));
 });

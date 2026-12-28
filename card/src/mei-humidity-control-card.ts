@@ -10,13 +10,15 @@ import { gaugeStyles } from "./gauge";
 import type { HomeAssistant } from "./hass";
 import { DEFAULT_LAYOUT, LAYOUTS } from "./layouts";
 import { lineStyles } from "./line";
-import { CARD_TYPE, deviceName, findEntity, firstDevice, readStatus } from "./status";
+import { CARD_TYPE, cardNames, findEntity, firstDevice, readStatus } from "./status";
 import { statusColors } from "./styles";
 
 export interface CardConfig {
   type: string;
   device?: string;
   layout?: string;
+  /** The card's title; empty or unset means the device's name. */
+  name?: string;
 }
 
 const TICK_MS = 30 * 1000;
@@ -103,6 +105,7 @@ class MeiHumidityControlCard extends LitElement {
     this.setAttribute("status", view.value);
     this.toggleAttribute("greyed", view.greyed);
     const device = this._config.device!;
+    const names = cardNames(this.hass, { device, name: this._config.name });
     const ctx = {
       hass: this.hass,
       controls: controlsFor(view, this.hass, device),
@@ -110,7 +113,7 @@ class MeiHumidityControlCard extends LitElement {
     };
     return html`
       <ha-card @click=${() => this._moreInfo(id)} tabindex="0">
-        ${this._layout.render(deviceName(this.hass, device), view, ctx)}
+        ${this._layout.render(names.title, view, ctx)}
       </ha-card>
     `;
   }
