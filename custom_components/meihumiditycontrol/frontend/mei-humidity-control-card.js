@@ -16,7 +16,7 @@ const t$1=globalThis,e$2=t$1.ShadowRoot&&(void 0===t$1.ShadyCSS||t$1.ShadyCSS.na
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const t=globalThis,i$1=t=>t,s$1=t.trustedTypes,e=s$1?s$1.createPolicy("lit-html",{createHTML:t=>t}):void 0,h="$lit$",o$1=`lit$${Math.random().toFixed(9).slice(2)}$`,n="?"+o$1,r=`<${n}>`,l=document,c=()=>l.createComment(""),a=t=>null===t||"object"!=typeof t&&"function"!=typeof t,u=Array.isArray,d=t=>u(t)||"function"==typeof t?.[Symbol.iterator],f="[ \t\n\f\r]",v=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,_=/-->/g,m=/>/g,p=RegExp(`>|${f}(?:([^\\s"'>=/]+)(${f}*=${f}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),g=/'/g,$=/"/g,y=/^(?:script|style|textarea|title)$/i,x=t=>(i,...s)=>({_$litType$:t,strings:i,values:s}),b=x(1),w=x(2),E=Symbol.for("lit-noChange"),A=Symbol.for("lit-nothing"),C=new WeakMap,P=l.createTreeWalker(l,129);function V(t,i){if(!u(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==e?e.createHTML(i):i}const N=(t,i)=>{const s=t.length-1,e=[];let n,l=2===i?"<svg>":3===i?"<math>":"",c=v;for(let i=0;i<s;i++){const s=t[i];let a,u,d=-1,f=0;for(;f<s.length&&(c.lastIndex=f,u=c.exec(s),null!==u);)f=c.lastIndex,c===v?"!--"===u[1]?c=_:void 0!==u[1]?c=m:void 0!==u[2]?(y.test(u[2])&&(n=RegExp("</"+u[2],"g")),c=p):void 0!==u[3]&&(c=p):c===p?">"===u[0]?(c=n??v,d=-1):void 0===u[1]?d=-2:(d=c.lastIndex-u[2].length,a=u[1],c=void 0===u[3]?p:'"'===u[3]?$:g):c===$||c===g?c=p:c===_||c===m?c=v:(c=p,n=void 0);const x=c===p&&t[i+1].startsWith("/>")?" ":"";l+=c===v?s+r:d>=0?(e.push(a),s.slice(0,d)+h+s.slice(d)+o$1+x):s+o$1+(-2===d?i:x);}return [V(t,l+(t[s]||"<?>")+(2===i?"</svg>":3===i?"</math>":"")),e]};class S{constructor({strings:t,_$litType$:i},e){let r;this.parts=[];let l=0,a=0;const u=t.length-1,d=this.parts,[f,v]=N(t,i);if(this.el=S.createElement(f,e),P.currentNode=this.el.content,2===i||3===i){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes);}for(;null!==(r=P.nextNode())&&d.length<u;){if(1===r.nodeType){if(r.hasAttributes())for(const t of r.getAttributeNames())if(t.endsWith(h)){const i=v[a++],s=r.getAttribute(t).split(o$1),e=/([.?@])?(.*)/.exec(i);d.push({type:1,index:l,name:e[2],strings:s,ctor:"."===e[1]?I:"?"===e[1]?L:"@"===e[1]?z:H$1}),r.removeAttribute(t);}else t.startsWith(o$1)&&(d.push({type:6,index:l}),r.removeAttribute(t));if(y.test(r.tagName)){const t=r.textContent.split(o$1),i=t.length-1;if(i>0){r.textContent=s$1?s$1.emptyScript:"";for(let s=0;s<i;s++)r.append(t[s],c()),P.nextNode(),d.push({type:2,index:++l});r.append(t[i],c());}}}else if(8===r.nodeType)if(r.data===n)d.push({type:2,index:l});else {let t=-1;for(;-1!==(t=r.data.indexOf(o$1,t+1));)d.push({type:7,index:l}),t+=o$1.length-1;}l++;}}static createElement(t,i){const s=l.createElement("template");return s.innerHTML=t,s}}function M(t,i,s=t,e){if(i===E)return i;let h=void 0!==e?s._$Co?.[e]:s._$Cl;const o=a(i)?void 0:i._$litDirective$;return h?.constructor!==o&&(h?._$AO?.(false),void 0===o?h=void 0:(h=new o(t),h._$AT(t,s,e)),void 0!==e?(s._$Co??=[])[e]=h:s._$Cl=h),void 0!==h&&(i=M(t,h._$AS(t,i.values),h,e)),i}class R{constructor(t,i){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=i;}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:i},parts:s}=this._$AD,e=(t?.creationScope??l).importNode(i,true);P.currentNode=e;let h=P.nextNode(),o=0,n=0,r=s[0];for(;void 0!==r;){if(o===r.index){let i;2===r.type?i=new k(h,h.nextSibling,this,t):1===r.type?i=new r.ctor(h,r.name,r.strings,this,t):6===r.type&&(i=new Z(h,this,t)),this._$AV.push(i),r=s[++n];}o!==r?.index&&(h=P.nextNode(),o++);}return P.currentNode=l,e}p(t){let i=0;for(const s of this._$AV) void 0!==s&&(void 0!==s.strings?(s._$AI(t,s,i),i+=s.strings.length-2):s._$AI(t[i])),i++;}}class k{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,i,s,e){this.type=2,this._$AH=A,this._$AN=void 0,this._$AA=t,this._$AB=i,this._$AM=s,this.options=e,this._$Cv=e?.isConnected??true;}get parentNode(){let t=this._$AA.parentNode;const i=this._$AM;return void 0!==i&&11===t?.nodeType&&(t=i.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,i=this){t=M(this,t,i),a(t)?t===A||null==t||""===t?(this._$AH!==A&&this._$AR(),this._$AH=A):t!==this._$AH&&t!==E&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):d(t)?this.k(t):this._(t);}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t));}_(t){this._$AH!==A&&a(this._$AH)?this._$AA.nextSibling.data=t:this.T(l.createTextNode(t)),this._$AH=t;}$(t){const{values:i,_$litType$:s}=t,e="number"==typeof s?this._$AC(t):(void 0===s.el&&(s.el=S.createElement(V(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===e)this._$AH.p(i);else {const t=new R(e,this),s=t.u(this.options);t.p(i),this.T(s),this._$AH=t;}}_$AC(t){let i=C.get(t.strings);return void 0===i&&C.set(t.strings,i=new S(t)),i}k(t){u(this._$AH)||(this._$AH=[],this._$AR());const i=this._$AH;let s,e=0;for(const h of t)e===i.length?i.push(s=new k(this.O(c()),this.O(c()),this,this.options)):s=i[e],s._$AI(h),e++;e<i.length&&(this._$AR(s&&s._$AB.nextSibling,e),i.length=e);}_$AR(t=this._$AA.nextSibling,s){for(this._$AP?.(false,true,s);t!==this._$AB;){const s=i$1(t).nextSibling;i$1(t).remove(),t=s;}}setConnected(t){ void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t));}}let H$1 = class H{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,i,s,e,h){this.type=1,this._$AH=A,this._$AN=void 0,this.element=t,this.name=i,this._$AM=e,this.options=h,s.length>2||""!==s[0]||""!==s[1]?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=A;}_$AI(t,i=this,s,e){const h=this.strings;let o=false;if(void 0===h)t=M(this,t,i,0),o=!a(t)||t!==this._$AH&&t!==E,o&&(this._$AH=t);else {const e=t;let n,r;for(t=h[0],n=0;n<h.length-1;n++)r=M(this,e[s+n],i,n),r===E&&(r=this._$AH[n]),o||=!a(r)||r!==this._$AH[n],r===A?t=A:t!==A&&(t+=(r??"")+h[n+1]),this._$AH[n]=r;}o&&!e&&this.j(t);}j(t){t===A?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"");}};class I extends H$1{constructor(){super(...arguments),this.type=3;}j(t){this.element[this.name]=t===A?void 0:t;}}class L extends H$1{constructor(){super(...arguments),this.type=4;}j(t){this.element.toggleAttribute(this.name,!!t&&t!==A);}}class z extends H$1{constructor(t,i,s,e,h){super(t,i,s,e,h),this.type=5;}_$AI(t,i=this){if((t=M(this,t,i,0)??A)===E)return;const s=this._$AH,e=t===A&&s!==A||t.capture!==s.capture||t.once!==s.once||t.passive!==s.passive,h=t!==A&&(s===A||e);e&&this.element.removeEventListener(this.name,this,s),h&&this.element.addEventListener(this.name,this,t),this._$AH=t;}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t);}}class Z{constructor(t,i,s){this.element=t,this.type=6,this._$AN=void 0,this._$AM=i,this.options=s;}get _$AU(){return this._$AM._$AU}_$AI(t){M(this,t);}}const B=t.litHtmlPolyfillSupport;B?.(S,k),(t.litHtmlVersions??=[]).push("3.3.3");const D=(t,i,s)=>{const e=s?.renderBefore??i;let h=e._$litPart$;if(void 0===h){const t=s?.renderBefore??null;e._$litPart$=h=new k(i.insertBefore(c(),t),t,void 0,s??{});}return h._$AI(t),h};
+const t=globalThis,i$1=t=>t,s$1=t.trustedTypes,e=s$1?s$1.createPolicy("lit-html",{createHTML:t=>t}):void 0,h="$lit$",o$1=`lit$${Math.random().toFixed(9).slice(2)}$`,n="?"+o$1,r=`<${n}>`,l=document,c=()=>l.createComment(""),a=t=>null===t||"object"!=typeof t&&"function"!=typeof t,u=Array.isArray,d=t=>u(t)||"function"==typeof t?.[Symbol.iterator],f="[ \t\n\f\r]",v=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,_=/-->/g,m=/>/g,p=RegExp(`>|${f}(?:([^\\s"'>=/]+)(${f}*=${f}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),g=/'/g,$=/"/g,y=/^(?:script|style|textarea|title)$/i,x=t=>(i,...s)=>({_$litType$:t,strings:i,values:s}),b=x(1),w=x(2),E=Symbol.for("lit-noChange"),A=Symbol.for("lit-nothing"),C=new WeakMap,P=l.createTreeWalker(l,129);function V(t,i){if(!u(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==e?e.createHTML(i):i}const N=(t,i)=>{const s=t.length-1,e=[];let n,l=2===i?"<svg>":3===i?"<math>":"",c=v;for(let i=0;i<s;i++){const s=t[i];let a,u,d=-1,f=0;for(;f<s.length&&(c.lastIndex=f,u=c.exec(s),null!==u);)f=c.lastIndex,c===v?"!--"===u[1]?c=_:void 0!==u[1]?c=m:void 0!==u[2]?(y.test(u[2])&&(n=RegExp("</"+u[2],"g")),c=p):void 0!==u[3]&&(c=p):c===p?">"===u[0]?(c=n??v,d=-1):void 0===u[1]?d=-2:(d=c.lastIndex-u[2].length,a=u[1],c=void 0===u[3]?p:'"'===u[3]?$:g):c===$||c===g?c=p:c===_||c===m?c=v:(c=p,n=void 0);const x=c===p&&t[i+1].startsWith("/>")?" ":"";l+=c===v?s+r:d>=0?(e.push(a),s.slice(0,d)+h+s.slice(d)+o$1+x):s+o$1+(-2===d?i:x);}return [V(t,l+(t[s]||"<?>")+(2===i?"</svg>":3===i?"</math>":"")),e]};class S{constructor({strings:t,_$litType$:i},e){let r;this.parts=[];let l=0,a=0;const u=t.length-1,d=this.parts,[f,v]=N(t,i);if(this.el=S.createElement(f,e),P.currentNode=this.el.content,2===i||3===i){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes);}for(;null!==(r=P.nextNode())&&d.length<u;){if(1===r.nodeType){if(r.hasAttributes())for(const t of r.getAttributeNames())if(t.endsWith(h)){const i=v[a++],s=r.getAttribute(t).split(o$1),e=/([.?@])?(.*)/.exec(i);d.push({type:1,index:l,name:e[2],strings:s,ctor:"."===e[1]?I:"?"===e[1]?L:"@"===e[1]?z:H$2}),r.removeAttribute(t);}else t.startsWith(o$1)&&(d.push({type:6,index:l}),r.removeAttribute(t));if(y.test(r.tagName)){const t=r.textContent.split(o$1),i=t.length-1;if(i>0){r.textContent=s$1?s$1.emptyScript:"";for(let s=0;s<i;s++)r.append(t[s],c()),P.nextNode(),d.push({type:2,index:++l});r.append(t[i],c());}}}else if(8===r.nodeType)if(r.data===n)d.push({type:2,index:l});else {let t=-1;for(;-1!==(t=r.data.indexOf(o$1,t+1));)d.push({type:7,index:l}),t+=o$1.length-1;}l++;}}static createElement(t,i){const s=l.createElement("template");return s.innerHTML=t,s}}function M(t,i,s=t,e){if(i===E)return i;let h=void 0!==e?s._$Co?.[e]:s._$Cl;const o=a(i)?void 0:i._$litDirective$;return h?.constructor!==o&&(h?._$AO?.(false),void 0===o?h=void 0:(h=new o(t),h._$AT(t,s,e)),void 0!==e?(s._$Co??=[])[e]=h:s._$Cl=h),void 0!==h&&(i=M(t,h._$AS(t,i.values),h,e)),i}class R{constructor(t,i){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=i;}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:i},parts:s}=this._$AD,e=(t?.creationScope??l).importNode(i,true);P.currentNode=e;let h=P.nextNode(),o=0,n=0,r=s[0];for(;void 0!==r;){if(o===r.index){let i;2===r.type?i=new k(h,h.nextSibling,this,t):1===r.type?i=new r.ctor(h,r.name,r.strings,this,t):6===r.type&&(i=new Z(h,this,t)),this._$AV.push(i),r=s[++n];}o!==r?.index&&(h=P.nextNode(),o++);}return P.currentNode=l,e}p(t){let i=0;for(const s of this._$AV) void 0!==s&&(void 0!==s.strings?(s._$AI(t,s,i),i+=s.strings.length-2):s._$AI(t[i])),i++;}}class k{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,i,s,e){this.type=2,this._$AH=A,this._$AN=void 0,this._$AA=t,this._$AB=i,this._$AM=s,this.options=e,this._$Cv=e?.isConnected??true;}get parentNode(){let t=this._$AA.parentNode;const i=this._$AM;return void 0!==i&&11===t?.nodeType&&(t=i.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,i=this){t=M(this,t,i),a(t)?t===A||null==t||""===t?(this._$AH!==A&&this._$AR(),this._$AH=A):t!==this._$AH&&t!==E&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):d(t)?this.k(t):this._(t);}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t));}_(t){this._$AH!==A&&a(this._$AH)?this._$AA.nextSibling.data=t:this.T(l.createTextNode(t)),this._$AH=t;}$(t){const{values:i,_$litType$:s}=t,e="number"==typeof s?this._$AC(t):(void 0===s.el&&(s.el=S.createElement(V(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===e)this._$AH.p(i);else {const t=new R(e,this),s=t.u(this.options);t.p(i),this.T(s),this._$AH=t;}}_$AC(t){let i=C.get(t.strings);return void 0===i&&C.set(t.strings,i=new S(t)),i}k(t){u(this._$AH)||(this._$AH=[],this._$AR());const i=this._$AH;let s,e=0;for(const h of t)e===i.length?i.push(s=new k(this.O(c()),this.O(c()),this,this.options)):s=i[e],s._$AI(h),e++;e<i.length&&(this._$AR(s&&s._$AB.nextSibling,e),i.length=e);}_$AR(t=this._$AA.nextSibling,s){for(this._$AP?.(false,true,s);t!==this._$AB;){const s=i$1(t).nextSibling;i$1(t).remove(),t=s;}}setConnected(t){ void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t));}}let H$2 = class H{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,i,s,e,h){this.type=1,this._$AH=A,this._$AN=void 0,this.element=t,this.name=i,this._$AM=e,this.options=h,s.length>2||""!==s[0]||""!==s[1]?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=A;}_$AI(t,i=this,s,e){const h=this.strings;let o=false;if(void 0===h)t=M(this,t,i,0),o=!a(t)||t!==this._$AH&&t!==E,o&&(this._$AH=t);else {const e=t;let n,r;for(t=h[0],n=0;n<h.length-1;n++)r=M(this,e[s+n],i,n),r===E&&(r=this._$AH[n]),o||=!a(r)||r!==this._$AH[n],r===A?t=A:t!==A&&(t+=(r??"")+h[n+1]),this._$AH[n]=r;}o&&!e&&this.j(t);}j(t){t===A?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"");}};class I extends H$2{constructor(){super(...arguments),this.type=3;}j(t){this.element[this.name]=t===A?void 0:t;}}class L extends H$2{constructor(){super(...arguments),this.type=4;}j(t){this.element.toggleAttribute(this.name,!!t&&t!==A);}}class z extends H$2{constructor(t,i,s,e,h){super(t,i,s,e,h),this.type=5;}_$AI(t,i=this){if((t=M(this,t,i,0)??A)===E)return;const s=this._$AH,e=t===A&&s!==A||t.capture!==s.capture||t.once!==s.once||t.passive!==s.passive,h=t!==A&&(s===A||e);e&&this.element.removeEventListener(this.name,this,s),h&&this.element.addEventListener(this.name,this,t),this._$AH=t;}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t);}}class Z{constructor(t,i,s){this.element=t,this.type=6,this._$AN=void 0,this._$AM=i,this.options=s;}get _$AU(){return this._$AM._$AU}_$AI(t){M(this,t);}}const B=t.litHtmlPolyfillSupport;B?.(S,k),(t.litHtmlVersions??=[]).push("3.3.3");const D=(t,i,s)=>{const e=s?.renderBefore??i;let h=e._$litPart$;if(void 0===h){const t=s?.renderBefore??null;e._$litPart$=h=new k(i.insertBefore(c(),t),t,void 0,s??{});}return h._$AI(t),h};
 
 /**
  * @license
@@ -740,13 +740,13 @@ function humidityChart(input) {
     const x = (t) => (Math.max(0, Math.min(1, (t - from) / span)) * W).toFixed(1);
     const y = (v) => (H - ((v - lo) / (hi - lo)) * H).toFixed(1);
     const stopLine = stop !== undefined
-        ? w `<line class="stop" x1="0" x2=${W} y1=${y(stop)} y2=${y(stop)}></line>`
+        ? w `<line class="stop" x1=${input.stopFrom === undefined ? "0" : x(input.stopFrom)} x2=${W} y1=${y(stop)} y2=${y(stop)}></line>`
         : A;
     const lines = [
         ...paths(input.reference, to, x, y).map((d) => w `<path class="reference ${input.referencePaused ? "paused" : ""}" d=${d}></path>`),
         ...paths(input.humidity, to, x, y).map((d) => w `<path class="humidity" d=${d}></path>`),
     ];
-    return { x, y, stopLine, lines };
+    return { x, y, lo, hi, stopLine, lines };
 }
 /** The series as SVG paths: straight between readings, the last one carried on
  * to `end`; a gap (unavailable) breaks the line. */
@@ -783,7 +783,7 @@ const humidityChartStyles = i$3 `
     vector-effect: non-scaling-stroke;
   }
   .reference {
-    stroke: var(--secondary-text-color);
+    stroke: var(--secondary-text-color, #727272);
     stroke-width: 1.5;
   }
   .reference.paused {
@@ -800,10 +800,10 @@ const humidityChartStyles = i$3 `
 // graph of the last 60 minutes of humidity and reference from Home Assistant's
 // history, with the current run shaded and the stop line drawn.
 const GRAPH_MINUTES = 60;
-const WINDOW_MS = GRAPH_MINUTES * 60 * 1000;
+const WINDOW_MS$1 = GRAPH_MINUTES * 60 * 1000;
 /** The graph's drawing box; the SVG stretches it to the card's width. */
-const W = 240;
-const H = 64;
+const W$1 = 240;
+const H$1 = 64;
 function attr(view, name, kind) {
     const v = view.attributes[name];
     return typeof v === kind ? v : undefined;
@@ -846,7 +846,7 @@ class MeiHumidityControlGraph extends i {
             return;
         const now = Date.now();
         try {
-            const history = await readHistory(this.hass, ids, now - WINDOW_MS, now);
+            const history = await readHistory(this.hass, ids, now - WINDOW_MS$1, now);
             if (key !== this._readFor)
                 return; // the sensors changed meanwhile
             if (humidity)
@@ -865,7 +865,7 @@ class MeiHumidityControlGraph extends i {
         if (!view || !this.hass)
             return A;
         const now = Date.now();
-        const from = now - WINDOW_MS;
+        const from = now - WINDOW_MS$1;
         this._humidity.trim(from);
         this._reference.trim(from);
         const [humidityId] = this._ids;
@@ -876,8 +876,8 @@ class MeiHumidityControlGraph extends i {
         const chart = humidityChart({
             from,
             to: now,
-            width: W,
-            height: H,
+            width: W$1,
+            height: H$1,
             humidity: this._humidity.points,
             reference: this._reference.points,
             referencePaused: view.referencePaused,
@@ -904,13 +904,13 @@ class MeiHumidityControlGraph extends i {
           </div>
         </div>
         <svg
-          viewBox="0 0 ${W} ${H}"
+          viewBox="0 0 ${W$1} ${H$1}"
           preserveAspectRatio="none"
           role="img"
           aria-label=${`${this.names.title} humidity over the last hour${humidity === undefined ? "" : `, now ${Math.round(humidity)} percent`}`}
         >
           ${runX !== undefined
-            ? w `<rect class="run" x=${runX} y="0" width=${W - runX} height=${H}></rect>`
+            ? w `<rect class="run" x=${runX} y="0" width=${W$1 - runX} height=${H$1}></rect>`
             : A}
           ${chart.stopLine}
           ${chart.lines}
@@ -1257,7 +1257,8 @@ function shortName(friendly, entityId) {
 // shower 0.76, idle 0.70, not clearing 0.58, humid 0.55, hands off 0.48), so they
 // stay apart for colour-blind viewers. `--mhc-color` is the state's colour,
 // `--mhc-soft` its tint behind the icon. Override `--mhc-<status>-color` in a theme
-// to change one.
+// to change one. Each status's own colour is also `--mhc-<status>` (e.g.
+// `--mhc-not-clearing`), for drawing runs of several kinds at once.
 //
 // Text in the state's colour uses `--mhc-text`: the colour mixed half and half
 // with the theme's text colour. The light colours (amber, the shower blue) are
@@ -1266,31 +1267,37 @@ function shortName(friendly, entityId) {
 // hue. Fills, ticks and icons keep `--mhc-color`.
 const statusColors = i$3 `
   :host {
-    --mhc-color: var(--mhc-idle-color, var(--grey-color, #9e9e9e));
-  }
-  :host([status="manual"]) {
-    --mhc-color: var(--mhc-manual-color, var(--amber-color, #ffc107));
-  }
-  :host([status="shower"]) {
-    --mhc-color: var(
+    --mhc-idle: var(--mhc-idle-color, var(--grey-color, #9e9e9e));
+    --mhc-manual: var(--mhc-manual-color, var(--amber-color, #ffc107));
+    --mhc-shower: var(
       --mhc-shower-color,
       color-mix(in oklab, var(--blue-color, #2196f3) 70%, white)
     );
-  }
-  :host([status="not_clearing"]) {
-    --mhc-color: var(
+    --mhc-not-clearing: var(
       --mhc-not-clearing-color,
       color-mix(in oklab, var(--red-color, #f44336) 90%, black)
     );
-  }
-  :host([status="humid"]) {
-    --mhc-color: var(
+    --mhc-humid: var(
       --mhc-humid-color,
       color-mix(in oklab, var(--teal-color, #009688) 90%, black)
     );
+    --mhc-hands-off: var(--mhc-hands-off-color, var(--deep-purple-color, #6e41ab));
+    --mhc-color: var(--mhc-idle);
+  }
+  :host([status="manual"]) {
+    --mhc-color: var(--mhc-manual);
+  }
+  :host([status="shower"]) {
+    --mhc-color: var(--mhc-shower);
+  }
+  :host([status="not_clearing"]) {
+    --mhc-color: var(--mhc-not-clearing);
+  }
+  :host([status="humid"]) {
+    --mhc-color: var(--mhc-humid);
   }
   :host([status="hands_off"]) {
-    --mhc-color: var(--mhc-hands-off-color, var(--deep-purple-color, #6e41ab));
+    --mhc-color: var(--mhc-hands-off);
   }
   :host([greyed]) {
     --mhc-color: var(--disabled-text-color, #bdbdbd);
@@ -1300,6 +1307,576 @@ const statusColors = i$3 `
     --mhc-text: color-mix(in oklab, var(--mhc-color) 50%, var(--primary-text-color));
   }
 `;
+
+// The history popup: the History action's dialog. It shows the last 24 hours
+// of bathroom humidity and the reference, read once from Home Assistant's
+// history when it opens and kept up to date with live readings, with the
+// runs shaded on the graph and listed underneath.
+//
+// It is opened through Home Assistant's dialog manager (`show-dialog`), which
+// gives it `hass`, keeps it updated, and closes it on Back. The dialog itself
+// is a native modal `<dialog>`: Esc and the close button close it, and it
+// fills the screen on a phone.
+const HISTORY_DIALOG = "mei-humidity-control-history";
+/** The popup's fixed range. */
+const HISTORY_HOURS = 24;
+const WINDOW_MS = HISTORY_HOURS * 60 * 60 * 1000;
+/** The graph's drawing box; the SVG stretches it to the dialog's width. */
+const W = 1000;
+const H = 300;
+/** Hour marks under the graph, every this many hours. */
+const MARK_HOURS = 3;
+/** Humidity grid lines, every this many percent. */
+const GRID_STEP = 10;
+const TICK_MS$1 = 30 * 1000;
+function sensor(view, name) {
+    const v = view.attributes[name];
+    return typeof v === "string" && v ? v : undefined;
+}
+function attrNumber(view, name) {
+    const v = view.attributes[name];
+    return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+const RUN_KIND_LABELS = {
+    shower: "Shower run",
+    humid: "Humid run",
+    manual: "Manual run",
+};
+/** The running run, from the Status sensor's attributes. */
+function runningRun(view) {
+    if (!view.running)
+        return undefined;
+    const start = time(view.attributes.started_at);
+    if (start === undefined)
+        return undefined;
+    const kind = view.value === "humid" ? "humid" : view.value === "manual" ? "manual" : "shower";
+    return { kind, status: view.value, start, peak: attrNumber(view, "peak_humidity") };
+}
+/** The reading in force at `t`: the last one at or before it. */
+function readingAt(points, t) {
+    let found = null;
+    for (const p of points) {
+        if (p && p.t > t)
+            break;
+        found = p;
+    }
+    return found;
+}
+/** Opens the history popup for a card, through Home Assistant's dialog manager. */
+function openHistory(from, params) {
+    from.dispatchEvent(new CustomEvent("show-dialog", {
+        detail: {
+            dialogTag: HISTORY_DIALOG,
+            dialogImport: () => Promise.resolve(),
+            dialogParams: params,
+        },
+        bubbles: true,
+        composed: true,
+    }));
+}
+class MeiHumidityControlHistory extends i {
+    constructor() {
+        super(...arguments);
+        this._humidity = new Series();
+        this._reference = new Series();
+        /** Counts openings, so a history read for an earlier one is dropped. */
+        this._opening = 0;
+    }
+    /** Called by Home Assistant's dialog manager. */
+    async showDialog(params) {
+        this._params = params;
+        this._hoverT = undefined;
+        this._humidity = new Series();
+        this._reference = new Series();
+        void this._readHistory(++this._opening);
+        window.clearInterval(this._timer);
+        // "now" and the running run's minutes move on without a state change.
+        this._timer = window.setInterval(() => this.requestUpdate(), TICK_MS$1);
+        await this.updateComplete;
+        const dialog = this.renderRoot.querySelector("dialog");
+        if (dialog && !dialog.open)
+            dialog.showModal();
+    }
+    /** Called by Home Assistant's dialog manager, e.g. on Back. */
+    closeDialog() {
+        this.renderRoot.querySelector("dialog")?.close();
+        return true;
+    }
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        window.clearInterval(this._timer);
+    }
+    get _view() {
+        if (!this._params || !this.hass)
+            return undefined;
+        return readStatus(this.hass.states[this._params.statusId], Date.now());
+    }
+    /** Reads the day's history once, on opening. Without a recorder the graph
+     * fills from live readings instead. */
+    async _readHistory(opening) {
+        const view = this._view;
+        if (!view || !this.hass)
+            return;
+        const humidity = sensor(view, "humidity_sensor");
+        const reference = sensor(view, "reference_sensor");
+        const ids = [humidity, reference].filter((id) => !!id);
+        if (!ids.length)
+            return;
+        const now = Date.now();
+        try {
+            const history = await readHistory(this.hass, ids, now - WINDOW_MS, now);
+            if (opening !== this._opening)
+                return;
+            if (humidity)
+                this._humidity.set(history[humidity]);
+            if (reference)
+                this._reference.set(history[reference]);
+            this.requestUpdate();
+        }
+        catch (err) {
+            // No recorder, or no access: the graph fills from live readings instead.
+            console.warn("mei-humidity-control-card: could not read history", err);
+        }
+    }
+    willUpdate() {
+        const view = this._view;
+        if (!view || !this.hass)
+            return;
+        const humidity = sensor(view, "humidity_sensor");
+        const reference = sensor(view, "reference_sensor");
+        if (humidity)
+            this._humidity.push(this.hass, humidity);
+        if (reference)
+            this._reference.push(this.hass, reference);
+    }
+    _closed() {
+        this._params = undefined;
+        window.clearInterval(this._timer);
+        this.dispatchEvent(new CustomEvent("dialog-closed", {
+            detail: { dialog: HISTORY_DIALOG },
+            bubbles: true,
+            composed: true,
+        }));
+    }
+    _close() {
+        this.closeDialog();
+    }
+    _time(t) {
+        return new Date(t).toLocaleTimeString(this.hass?.language, {
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+    }
+    _pointerMove(ev, from) {
+        const box = ev.currentTarget.getBoundingClientRect();
+        if (!box.width)
+            return;
+        const f = Math.max(0, Math.min(1, (ev.clientX - box.left) / box.width));
+        this._hoverT = from + f * WINDOW_MS;
+    }
+    _pointerLeave() {
+        this._hoverT = undefined;
+    }
+    render() {
+        const view = this._view;
+        if (!view || !this._params || !this.hass)
+            return A;
+        this.setAttribute("status", view.value);
+        const names = cardNames(this.hass, this._params.settings, view);
+        const now = Date.now();
+        const from = now - WINDOW_MS;
+        this._humidity.trim(from);
+        this._reference.trim(from);
+        const running = runningRun(view);
+        const runs = running ? [running] : [];
+        const stop = running ? attrNumber(view, "stop_target") : undefined;
+        const humidityNow = view.greyedBecause === "humidity unavailable" ? undefined : view.humidity;
+        const chart = humidityChart({
+            from,
+            to: now,
+            width: W,
+            height: H,
+            humidity: this._humidity.points,
+            reference: this._reference.points,
+            referencePaused: view.referencePaused,
+            stop,
+            stopFrom: running?.start,
+            include: humidityNow === undefined ? [] : [humidityNow],
+        });
+        const grid = [];
+        for (let v = Math.ceil(chart.lo / GRID_STEP) * GRID_STEP; v <= chart.hi; v += GRID_STEP)
+            grid.push(v);
+        const marks = [];
+        for (let h = HISTORY_HOURS; h > 0; h -= MARK_HOURS)
+            marks.push(now - h * 60 * 60 * 1000);
+        return b `<dialog
+      aria-label=${`${names.title} humidity history`}
+      @close=${this._closed}
+    >
+      <header>
+        <button class="close" aria-label="Close" title="Close" @click=${this._close}>×</button>
+        <div class="title">
+          <h2>${names.title}</h2>
+          <div class="sub">Humidity, last ${HISTORY_HOURS} hours</div>
+        </div>
+        <div class="now">
+          <div class="value">${humidityNow === undefined ? "–" : `${Math.round(humidityNow)}%`}</div>
+          <div class="state">${view.label}${running ? ` · ${minutes(now - running.start)}` : ""}</div>
+        </div>
+      </header>
+      <div class="chart">
+        <div class="plot">
+          <svg
+            viewBox="0 0 ${W} ${H}"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label=${`${names.title} humidity over the last ${HISTORY_HOURS} hours`}
+            @pointermove=${(ev) => this._pointerMove(ev, from)}
+            @pointerleave=${this._pointerLeave}
+          >
+            ${grid.map((v) => w `<line class="grid" x1="0" x2=${W} y1=${chart.y(v)} y2=${chart.y(v)}></line>`)}
+            ${runs.map((run) => this._band(run, chart.x, now))}
+            ${chart.stopLine}
+            ${chart.lines}
+            ${this._hoverT === undefined
+            ? A
+            : w `<line class="cursor" x1=${chart.x(this._hoverT)} x2=${chart.x(this._hoverT)} y1="0" y2=${H}></line>`}
+          </svg>
+          <div class="scale" aria-hidden="true">
+            ${grid.map((v) => b `<span style="top:${(Number(chart.y(v)) / H) * 100}%">${v}%</span>`)}
+          </div>
+          ${this._tooltip(names, runs, now)}
+        </div>
+        <div class="marks" aria-hidden="true">
+          ${marks.map((t, i) => b `<span class=${i % 2 ? "minor" : ""} style="left:${((t - from) / WINDOW_MS) * 100}%"
+                >${this._time(t)}</span
+              >`)}
+          <span class="end">now</span>
+        </div>
+      </div>
+      <div class="keys">
+        <span class="key-humidity">— ${names.title}</span>
+        ${names.reference
+            ? b `<span class="key-reference">— ${names.reference} (reference)</span>`
+            : A}
+        ${stop !== undefined
+            ? b `<span class="key-stop">- - stop at ${Math.round(stop)}%</span>`
+            : A}
+      </div>
+      <h3>Runs in the last ${HISTORY_HOURS} hours</h3>
+      ${runs.length
+            ? b `<ul>
+            ${[...runs].reverse().map((run) => this._row(run, now))}
+          </ul>`
+            : b `<p class="empty">No runs in the last ${HISTORY_HOURS} hours</p>`}
+    </dialog>`;
+    }
+    /** A run's shading on the graph, in its status colour. */
+    _band(run, x, now) {
+        const x1 = Number(x(run.start));
+        const x2 = Number(x(run.end ?? now));
+        const label = `${RUN_KIND_LABELS[run.kind]}, ${run.end === undefined ? "running" : "ended"}`;
+        return w `<rect
+      class="run status-${run.status} ${run.end === undefined ? "running" : ""}"
+      x=${x1}
+      y="0"
+      width=${Math.max(x2 - x1, 0)}
+      height=${H}
+      aria-label=${label}
+    ></rect>`;
+    }
+    /** A run's row in the run list: start, kind, length, peak and how it ended. */
+    _row(run, now) {
+        const length = minutes((run.end ?? now) - run.start);
+        const details = [run.end === undefined ? `${length} so far` : length];
+        if (run.peak !== undefined)
+            details.push(`peak ${Math.round(run.peak)}%`);
+        return b `<li class="status-${run.status}">
+      <span class="start">${this._time(run.start)}</span>
+      <span class="dot"></span>
+      <span class="what"
+        ><span class="kind">${RUN_KIND_LABELS[run.kind]}</span>
+        <span class="details">· ${details.join(" · ")}</span></span
+      >
+      <span class="end">${run.end === undefined ? b `<span class="running">running</span>` : A}</span>
+    </li>`;
+    }
+    /** The readings and run at the time the pointer is over. */
+    _tooltip(names, runs, now) {
+        const t = this._hoverT;
+        if (t === undefined)
+            return A;
+        const humidity = readingAt(this._humidity.points, t);
+        const reference = names.reference ? readingAt(this._reference.points, t) : null;
+        const run = runs.find((r) => t >= r.start && t <= (r.end ?? now));
+        const left = ((t - (now - WINDOW_MS)) / WINDOW_MS) * 100;
+        return b `<div
+      class="tooltip ${left > 60 ? "left" : ""}"
+      role="tooltip"
+      style="left:${left}%"
+    >
+      <div><b>${this._time(t)}</b> · ${humidity ? `${Math.round(humidity.v)}%` : "–"}</div>
+      ${names.reference
+            ? b `<div>${names.reference} ${reference ? `${Math.round(reference.v)}%` : "–"}</div>`
+            : A}
+      ${run ? b `<div class="run-name status-${run.status}">${RUN_KIND_LABELS[run.kind]}</div>` : A}
+    </div>`;
+    }
+}
+MeiHumidityControlHistory.properties = {
+    hass: { attribute: false },
+    _params: { state: true },
+    _hoverT: { state: true },
+};
+MeiHumidityControlHistory.styles = [
+    statusColors,
+    humidityChartStyles,
+    i$3 `
+      dialog {
+        width: min(860px, calc(100vw - 32px));
+        max-width: none;
+        max-height: calc(100vh - 32px);
+        box-sizing: border-box;
+        padding: 0 0 16px;
+        border: none;
+        border-radius: var(--ha-dialog-border-radius, 24px);
+        background: var(--ha-dialog-surface-background, var(--card-background-color, #fff));
+        color: var(--primary-text-color);
+        font-family: var(--ha-font-family-body, inherit);
+        overflow: auto;
+      }
+      dialog::backdrop {
+        background: var(--ha-dialog-scrim-color, rgba(0, 0, 0, 0.32));
+      }
+      /* Full screen on a phone, as Home Assistant's own dialogs. */
+      @media (max-width: 450px), (max-height: 500px) {
+        dialog {
+          width: 100vw;
+          height: 100vh;
+          max-height: none;
+          margin: 0;
+          border-radius: 0;
+        }
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px 4px;
+      }
+      .close {
+        width: 44px;
+        height: 44px;
+        flex: none;
+        border: 0;
+        border-radius: 50%;
+        background: none;
+        color: inherit;
+        font-size: 24px;
+        cursor: pointer;
+      }
+      .close:hover {
+        background: color-mix(in srgb, currentColor 8%, transparent);
+      }
+      .title {
+        flex: 1;
+        min-width: 0;
+      }
+      h2 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 1.2;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sub {
+        font-size: 13px;
+        color: var(--secondary-text-color);
+      }
+      .now {
+        text-align: right;
+      }
+      .now .value {
+        font-size: 24px;
+        font-weight: 700;
+        line-height: 1.1;
+      }
+      .now .state {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--mhc-text);
+      }
+      .chart {
+        margin: 8px 16px 0;
+        padding-left: 36px;
+      }
+      .plot {
+        position: relative;
+      }
+      .grid {
+        stroke: var(--divider-color, rgba(0, 0, 0, 0.12));
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+      }
+      .scale span {
+        position: absolute;
+        left: -36px;
+        width: 30px;
+        transform: translateY(-50%);
+        text-align: right;
+        font-size: 11px;
+        color: var(--secondary-text-color);
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: 260px;
+        overflow: visible;
+      }
+      .run {
+        fill-opacity: 0.25;
+      }
+      .run.running {
+        fill-opacity: 0.35;
+      }
+      .status-shower {
+        --mhc-run: var(--mhc-shower);
+      }
+      .status-humid {
+        --mhc-run: var(--mhc-humid);
+      }
+      .status-manual {
+        --mhc-run: var(--mhc-manual);
+      }
+      .status-not_clearing {
+        --mhc-run: var(--mhc-not-clearing);
+      }
+      .run {
+        fill: var(--mhc-run);
+      }
+      .cursor {
+        stroke: var(--secondary-text-color, #727272);
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+      }
+      .tooltip {
+        position: absolute;
+        top: 8px;
+        margin-left: 12px;
+        pointer-events: none;
+        padding: 6px 9px;
+        border-radius: 8px;
+        background: var(--card-background-color, #fff);
+        border: 1px solid var(--divider-color, #ccc);
+        font-size: 12px;
+        line-height: 1.4;
+        white-space: nowrap;
+      }
+      .tooltip.left {
+        transform: translateX(-100%);
+        margin-left: -12px;
+      }
+      .run-name {
+        font-weight: 600;
+        color: color-mix(in oklab, var(--mhc-run) 50%, var(--primary-text-color));
+      }
+      .marks {
+        position: relative;
+        height: 16px;
+        margin-top: 4px;
+        font-size: 11px;
+        color: var(--secondary-text-color);
+      }
+      .marks span {
+        position: absolute;
+        transform: translateX(-50%);
+        white-space: nowrap;
+      }
+      .marks span:first-child {
+        transform: none;
+      }
+      .marks .end {
+        right: 0;
+        transform: none;
+      }
+      .keys {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        padding: 8px 24px 0;
+        font-size: 12px;
+        color: var(--secondary-text-color);
+      }
+      .key-humidity {
+        color: var(--mhc-text);
+      }
+      .key-stop {
+        color: var(--mhc-stop-color, var(--success-color, #43a047));
+      }
+      h3 {
+        margin: 16px 24px 4px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .empty {
+        margin: 4px 24px;
+        font-size: 13px;
+        color: var(--secondary-text-color);
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0 16px;
+      }
+      li {
+        display: grid;
+        grid-template-columns: 48px 10px minmax(0, 1fr) auto;
+        gap: 10px;
+        align-items: center;
+        padding: 8px;
+        border-top: 1px solid var(--divider-color, #e0e0e0);
+        font-size: 14px;
+      }
+      .start {
+        color: var(--secondary-text-color);
+        font-variant-numeric: tabular-nums;
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--mhc-run);
+      }
+      .kind {
+        font-weight: 600;
+      }
+      .details,
+      li .end {
+        font-size: 13px;
+        color: var(--secondary-text-color);
+      }
+      .running {
+        font-weight: 600;
+        color: color-mix(in oklab, var(--mhc-run) 50%, var(--primary-text-color));
+      }
+      @media (max-width: 450px) {
+        .marks .minor {
+          display: none;
+        }
+        li {
+          grid-template-columns: 44px 10px minmax(0, 1fr);
+        }
+        li .end {
+          grid-column: 3;
+        }
+      }
+    `,
+];
+if (!customElements.get(HISTORY_DIALOG)) {
+    customElements.define(HISTORY_DIALOG, MeiHumidityControlHistory);
+}
 
 // custom:mei-humidity-control-card: one card per Humidity control helper,
 // configured with the helper's device and a layout. It finds the helper's
@@ -1425,17 +2002,10 @@ class MeiHumidityControlCard extends i {
             composed: true,
         }));
     }
-    /** The History action. Until the history popup exists (#47), it opens the
-     * Status sensor's details. */
+    /** The History action: the history popup. */
     _openHistory(statusId) {
-        this._moreInfo(statusId);
-    }
-    _moreInfo(entityId) {
-        this.dispatchEvent(new CustomEvent("hass-more-info", {
-            detail: { entityId },
-            bubbles: true,
-            composed: true,
-        }));
+        const { device, name, reference_name } = this._config ?? {};
+        openHistory(this, { statusId, settings: { device, name, reference_name } });
     }
 }
 MeiHumidityControlCard.properties = {
