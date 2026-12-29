@@ -5,5 +5,5 @@ links: { repo: https://github.com/sirmeili/MeiHumidityControl }
 tags: [home-assistant, hacs, humidity]
 stats:
   - { value: 10 days, label: of recorded bathroom humidity replayed in tests }  # source: tests/fixtures/master_bath_2026-12-17_to_2026-12-27.csv, replayed by tests/test_replay.py
-  - { value: 6, label: recorded shower windows checked against the old blueprint }  # source: tests/test_replay.py docstring, the six windows run through docs/reference/blueprint_replay.py
+  - { value: 6, label: recorded humidity windows checked against the old blueprint }  # source: tests/test_replay.py docstring, the six windows run through docs/reference/blueprint_replay.py
   - { value: 3, label: dashboard card layouts }  # source: README, Add the card: line, gauge, graph
