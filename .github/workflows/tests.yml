@@ -19,8 +19,9 @@ jobs:
       - run: pytest
 
   card:
-    # The built card is committed (HACS installs the integration folder as it is
-    # in the repo), so the build must reproduce it exactly.
+    # The built card and the brand images are committed (HACS installs the
+    # integration folder as it is in the repo), so the build and the export must
+    # reproduce them exactly.
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -39,6 +40,12 @@ jobs:
       - run: npm test
       - name: Built card matches its source
         run: git diff --exit-code -- ../custom_components/meihumiditycontrol/frontend/
+      # Exports the brand images from docs/design/ with the same pinned Chromium.
+      - run: npm run brand
+      - name: Brand images match their source
+        run: |
+          git add --intent-to-add -- ../custom_components/meihumiditycontrol/brand/ ../docs/design/readme-logo.png
+          git diff --exit-code --stat -- ../custom_components/meihumiditycontrol/brand/ ../docs/design/readme-logo.png
 
   hassfest:
     runs-on: ubuntu-latest
@@ -53,5 +60,3 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # No brands entry for meihumiditycontrol yet.
-          ignore: brands
