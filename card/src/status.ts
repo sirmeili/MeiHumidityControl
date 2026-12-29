@@ -7,7 +7,13 @@ export const DOMAIN = "meihumiditycontrol";
 export const CARD_TYPE = "mei-humidity-control-card";
 
 /** Status values that mean a run is going (the fan is being managed). */
-export const RUN_STATUSES = ["manual", "shower", "humid", "not_clearing"];
+export const RUN_STATUSES = ["manual", "shower", "humid", "not_clearing"] as const;
+
+export type RunStatus = (typeof RUN_STATUSES)[number];
+
+export function isRunStatus(value: string): value is RunStatus {
+  return (RUN_STATUSES as readonly string[]).includes(value);
+}
 
 /** The card greys out when a run's status has not been updated for this long. */
 export const STALE_AFTER_MS = 10 * 60 * 1000;
@@ -108,7 +114,7 @@ export function readStatus(state: HassEntityState | undefined, now: number): Sta
   }
   const a = state.attributes;
   const value = state.state;
-  const running = RUN_STATUSES.includes(value);
+  const running = isRunStatus(value);
   const updatedAt = time(a.updated_at);
   const stale = running && updatedAt !== undefined && now - updatedAt > STALE_AFTER_MS;
   const humidityGone = a.humidity_available === false;

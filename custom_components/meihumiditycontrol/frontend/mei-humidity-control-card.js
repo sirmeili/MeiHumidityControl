@@ -115,6 +115,9 @@ const DOMAIN = "meihumiditycontrol";
 const CARD_TYPE = "mei-humidity-control-card";
 /** Status values that mean a run is going (the fan is being managed). */
 const RUN_STATUSES = ["manual", "shower", "humid", "not_clearing"];
+function isRunStatus(value) {
+    return RUN_STATUSES.includes(value);
+}
 /** The card greys out when a run's status has not been updated for this long. */
 const STALE_AFTER_MS = 10 * 60 * 1000;
 const STATUS_LABELS = {
@@ -179,7 +182,7 @@ function readStatus(state, now) {
     }
     const a = state.attributes;
     const value = state.state;
-    const running = RUN_STATUSES.includes(value);
+    const running = isRunStatus(value);
     const updatedAt = time$1(a.updated_at);
     const stale = running && updatedAt !== undefined && now - updatedAt > STALE_AFTER_MS;
     const humidityGone = a.humidity_available === false;
@@ -1286,6 +1289,101 @@ function shortName(friendly, entityId) {
     return name.replace(/[ _]humidity$/i, "") || name;
 }
 
+// The runs the history popup draws: the finished runs and hands-off stretches
+// in the Status sensor's `run_log` attribute, and the running run from its
+// other attributes.
+const RUN_KIND_LABELS = {
+    shower: "Shower run",
+    humid: "Humid run",
+    manual: "Manual run",
+};
+/** The kind of run each running status is: a not clearing run is a shower run. */
+const RUN_STATUS_KINDS = {
+    shower: "shower",
+    humid: "humid",
+    manual: "manual",
+    not_clearing: "shower",
+};
+/** What an end reason says in the run list: "ended: <words>". */
+const END_REASON_LABELS = {
+    settled: "settled",
+    back_to_reference: "back to the reference",
+    not_helping: "not helping",
+    not_clear_in_time: "not clear in time",
+    time_up: "time up",
+    extra_time_up: "extra time up",
+    overall_cap: "overall cap",
+    stopped: "stopped",
+    turned_off_by_hand: "turned off by hand",
+    hands_off: "hands off",
+    became_humid: "became a humid run",
+    became_shower: "became a shower run",
+};
+function isRunKind(v) {
+    return typeof v === "string" && v in RUN_KIND_LABELS;
+}
+function isEndReason(v) {
+    return typeof v === "string" && v in END_REASON_LABELS;
+}
+function parseEntry(entry) {
+    if (!entry)
+        return undefined;
+    const start = time(entry.start);
+    if (start === undefined)
+        return undefined;
+    const end = time(entry.end);
+    if (entry.kind === "hands_off")
+        return { handsOff: { start, end } };
+    if (!isRunKind(entry.kind) || end === undefined)
+        return undefined;
+    const notClearingAt = time(entry.not_clearing_at);
+    return {
+        run: {
+            kind: entry.kind,
+            status: notClearingAt === undefined ? entry.kind : "not_clearing",
+            start,
+            end,
+            notClearingAt,
+            peak: typeof entry.peak === "number" ? entry.peak : undefined,
+            endReason: isEndReason(entry.end_reason) ? entry.end_reason : undefined,
+            decision: typeof entry.decision === "string" ? entry.decision : undefined,
+        },
+    };
+}
+/** The finished runs and hands-off stretches in the Status sensor's
+ * `run_log`. Entries that can't be read are left out. */
+function readRunLog(view) {
+    const log = view.attributes.run_log;
+    const runs = [];
+    const handsOff = [];
+    if (Array.isArray(log)) {
+        for (const entry of log) {
+            const parsed = parseEntry(entry);
+            if (parsed && "run" in parsed)
+                runs.push(parsed.run);
+            else if (parsed)
+                handsOff.push(parsed.handsOff);
+        }
+    }
+    const byStart = (a, b) => a.start - b.start;
+    return { runs: runs.sort(byStart), handsOff: handsOff.sort(byStart) };
+}
+/** The running run, from the Status sensor's attributes. */
+function runningRun(view) {
+    if (!view.running || !isRunStatus(view.value))
+        return undefined;
+    const start = time(view.attributes.started_at);
+    if (start === undefined)
+        return undefined;
+    return {
+        kind: RUN_STATUS_KINDS[view.value],
+        status: view.value,
+        start,
+        peak: attrNumber(view, "peak_humidity"),
+        notClearingAt: time(view.attributes.not_clearing_at),
+    };
+}
+
 // One colour per status, from the theme's colour variables. They are spaced in
 // lightness as well as hue (OKLCH L with the default theme colours: manual 0.84,
 // shower 0.76, idle 0.70, not clearing 0.58, humid 0.55, hands off 0.48), so they
@@ -1363,73 +1461,6 @@ const MARK_HOURS = 3;
 /** Humidity grid lines, every this many percent. */
 const GRID_STEP = 10;
 const TICK_MS$1 = 30 * 1000;
-const RUN_KIND_LABELS = {
-    shower: "Shower run",
-    humid: "Humid run",
-    manual: "Manual run",
-};
-/** What a run log entry's end reason says in the run list: "ended: <words>". */
-const END_REASON_LABELS = {
-    settled: "settled",
-    back_to_reference: "back to the reference",
-    not_helping: "not helping",
-    not_clear_in_time: "not clear in time",
-    time_up: "time up",
-    extra_time_up: "extra time up",
-    overall_cap: "overall cap",
-    stopped: "stopped",
-    turned_off_by_hand: "turned off by hand",
-    hands_off: "hands off",
-    became_humid: "became a humid run",
-    became_shower: "became a shower run",
-};
-function isRunKind(v) {
-    return typeof v === "string" && v in RUN_KIND_LABELS;
-}
-/** The finished runs in the Status sensor's `run_log`, oldest first. Entries
- * that aren't runs, or that can't be read, are left out. */
-function loggedRuns(view) {
-    const log = view.attributes.run_log;
-    if (!Array.isArray(log))
-        return [];
-    const runs = [];
-    for (const entry of log) {
-        if (!entry || !isRunKind(entry.kind))
-            continue;
-        const start = time(entry.start);
-        const end = time(entry.end);
-        if (start === undefined || end === undefined)
-            continue;
-        const notClearingAt = time(entry.not_clearing_at);
-        runs.push({
-            kind: entry.kind,
-            status: notClearingAt === undefined ? entry.kind : "not_clearing",
-            start,
-            end,
-            notClearingAt,
-            peak: typeof entry.peak === "number" ? entry.peak : undefined,
-            endReason: typeof entry.end_reason === "string" ? entry.end_reason : undefined,
-            decision: typeof entry.decision === "string" ? entry.decision : undefined,
-        });
-    }
-    return runs.sort((a, b) => a.start - b.start);
-}
-/** The hands-off stretches in the Status sensor's `run_log`, oldest first. */
-function handsOffStretches(view) {
-    const log = view.attributes.run_log;
-    if (!Array.isArray(log))
-        return [];
-    const stretches = [];
-    for (const entry of log) {
-        if (!entry || entry.kind !== "hands_off")
-            continue;
-        const start = time(entry.start);
-        if (start === undefined)
-            continue;
-        stretches.push({ start, end: time(entry.end) });
-    }
-    return stretches.sort((a, b) => a.start - b.start);
-}
 /** Where a run's band starts: its start, cut to the window (it may have begun
  * before the 24 hours), as hands-off stretches are. */
 function shownFrom(run, now) {
@@ -1437,22 +1468,6 @@ function shownFrom(run, now) {
 }
 /** The id of the hatching pattern that hands-off stretches are filled with. */
 const HATCH = "mhc-hands-off-hatch";
-/** The running run, from the Status sensor's attributes. */
-function runningRun(view) {
-    if (!view.running)
-        return undefined;
-    const start = time(view.attributes.started_at);
-    if (start === undefined)
-        return undefined;
-    const kind = view.value === "humid" ? "humid" : view.value === "manual" ? "manual" : "shower";
-    return {
-        kind,
-        status: view.value,
-        start,
-        peak: attrNumber(view, "peak_humidity"),
-        notClearingAt: time(view.attributes.not_clearing_at),
-    };
-}
 /** The reading in force at `t`: the last one at or before it. */
 function readingAt(points, t) {
     let found = null;
@@ -1582,9 +1597,10 @@ class MeiHumidityControlHistory extends i {
         const from = now - WINDOW_MS;
         this._readings.trim(from);
         const running = runningRun(view);
-        const runs = [...loggedRuns(view), ...(running ? [running] : [])];
+        const log = readRunLog(view);
+        const runs = [...log.runs, ...(running ? [running] : [])];
         // Hands-off stretches, cut to the window (one may have begun days ago).
-        const handsOff = handsOffStretches(view)
+        const handsOff = log.handsOff
             .map((h) => ({ start: shownFrom(h, now), end: h.end ?? now }))
             .filter((h) => h.end > h.start);
         const stop = running ? attrNumber(view, "stop_target") : undefined;
@@ -1719,7 +1735,7 @@ class MeiHumidityControlHistory extends i {
         const details = [run.end === undefined ? `${length} so far` : length];
         if (run.peak !== undefined)
             details.push(`peak ${Math.round(run.peak)}%`);
-        const reason = run.endReason && (END_REASON_LABELS[run.endReason] ?? run.endReason);
+        const reason = run.endReason && END_REASON_LABELS[run.endReason];
         return b `<li
       class="status-${run.status}"
       title=${run.decision ?? A}

@@ -15,10 +15,16 @@ import {
   humidityChart,
   humidityChartStyles,
   HumidityReadings,
-  time,
   type Reading,
 } from "./humidity-chart";
 import { cardNames, type CardNames, type CardNameSettings } from "./names";
+import {
+  END_REASON_LABELS,
+  readRunLog,
+  RUN_KIND_LABELS,
+  runningRun,
+  type PopupRun,
+} from "./run-log";
 import { attrNumber, attrString, minutes, readStatus, type StatusView } from "./status";
 import { statusColors } from "./styles";
 
@@ -37,101 +43,6 @@ const MARK_HOURS = 3;
 const GRID_STEP = 10;
 const TICK_MS = 30 * 1000;
 
-/** A run's kind, as the run log names it. */
-export type RunKind = "shower" | "humid" | "manual";
-
-export const RUN_KIND_LABELS: Record<RunKind, string> = {
-  shower: "Shower run",
-  humid: "Humid run",
-  manual: "Manual run",
-};
-
-/** What a run log entry's end reason says in the run list: "ended: <words>". */
-export const END_REASON_LABELS: Record<string, string> = {
-  settled: "settled",
-  back_to_reference: "back to the reference",
-  not_helping: "not helping",
-  not_clear_in_time: "not clear in time",
-  time_up: "time up",
-  extra_time_up: "extra time up",
-  overall_cap: "overall cap",
-  stopped: "stopped",
-  turned_off_by_hand: "turned off by hand",
-  hands_off: "hands off",
-  became_humid: "became a humid run",
-  became_shower: "became a shower run",
-};
-
-/** A run as the popup draws it: shaded on the graph and a row in the run list.
- * The running run comes from the Status attributes, finished runs from the
- * run log. */
-export interface PopupRun {
-  kind: RunKind;
-  /** The status whose colour shades it (not_clearing for a shower run past
-   * not clearing). */
-  status: string;
-  start: number;
-  /** When it ended; undefined while it is running. */
-  end?: number;
-  peak?: number;
-  /** A finished run's end reason, as the run log names it. */
-  endReason?: string;
-  /** A finished run's decision text. */
-  decision?: string;
-  /** When a shower run went not clearing, if it did and the time is known. */
-  notClearingAt?: number;
-}
-
-function isRunKind(v: unknown): v is RunKind {
-  return typeof v === "string" && v in RUN_KIND_LABELS;
-}
-
-/** The finished runs in the Status sensor's `run_log`, oldest first. Entries
- * that aren't runs, or that can't be read, are left out. */
-function loggedRuns(view: StatusView): PopupRun[] {
-  const log = view.attributes.run_log;
-  if (!Array.isArray(log)) return [];
-  const runs: PopupRun[] = [];
-  for (const entry of log as Record<string, unknown>[]) {
-    if (!entry || !isRunKind(entry.kind)) continue;
-    const start = time(entry.start);
-    const end = time(entry.end);
-    if (start === undefined || end === undefined) continue;
-    const notClearingAt = time(entry.not_clearing_at);
-    runs.push({
-      kind: entry.kind,
-      status: notClearingAt === undefined ? entry.kind : "not_clearing",
-      start,
-      end,
-      notClearingAt,
-      peak: typeof entry.peak === "number" ? entry.peak : undefined,
-      endReason: typeof entry.end_reason === "string" ? entry.end_reason : undefined,
-      decision: typeof entry.decision === "string" ? entry.decision : undefined,
-    });
-  }
-  return runs.sort((a, b) => a.start - b.start);
-}
-
-/** A stretch of hands off from the run log; `end` undefined while it lasts. */
-interface HandsOff {
-  start: number;
-  end?: number;
-}
-
-/** The hands-off stretches in the Status sensor's `run_log`, oldest first. */
-function handsOffStretches(view: StatusView): HandsOff[] {
-  const log = view.attributes.run_log;
-  if (!Array.isArray(log)) return [];
-  const stretches: HandsOff[] = [];
-  for (const entry of log as Record<string, unknown>[]) {
-    if (!entry || entry.kind !== "hands_off") continue;
-    const start = time(entry.start);
-    if (start === undefined) continue;
-    stretches.push({ start, end: time(entry.end) });
-  }
-  return stretches.sort((a, b) => a.start - b.start);
-}
-
 /** Where a run's band starts: its start, cut to the window (it may have begun
  * before the 24 hours), as hands-off stretches are. */
 function shownFrom(run: { start: number }, now: number): number {
@@ -140,22 +51,6 @@ function shownFrom(run: { start: number }, now: number): number {
 
 /** The id of the hatching pattern that hands-off stretches are filled with. */
 const HATCH = "mhc-hands-off-hatch";
-
-/** The running run, from the Status sensor's attributes. */
-function runningRun(view: StatusView): PopupRun | undefined {
-  if (!view.running) return undefined;
-  const start = time(view.attributes.started_at);
-  if (start === undefined) return undefined;
-  const kind: RunKind =
-    view.value === "humid" ? "humid" : view.value === "manual" ? "manual" : "shower";
-  return {
-    kind,
-    status: view.value,
-    start,
-    peak: attrNumber(view, "peak_humidity"),
-    notClearingAt: time(view.attributes.not_clearing_at),
-  };
-}
 
 /** The reading in force at `t`: the last one at or before it. */
 function readingAt(points: Reading[], t: number): Reading {
@@ -319,9 +214,10 @@ class MeiHumidityControlHistory extends LitElement {
     this._readings.trim(from);
 
     const running = runningRun(view);
-    const runs = [...loggedRuns(view), ...(running ? [running] : [])];
+    const log = readRunLog(view);
+    const runs = [...log.runs, ...(running ? [running] : [])];
     // Hands-off stretches, cut to the window (one may have begun days ago).
-    const handsOff = handsOffStretches(view)
+    const handsOff = log.handsOff
       .map((h) => ({ start: shownFrom(h, now), end: h.end ?? now }))
       .filter((h) => h.end > h.start);
     const stop = running ? attrNumber(view, "stop_target") : undefined;
@@ -466,7 +362,7 @@ class MeiHumidityControlHistory extends LitElement {
     const length = minutes((run.end ?? now) - run.start);
     const details = [run.end === undefined ? `${length} so far` : length];
     if (run.peak !== undefined) details.push(`peak ${Math.round(run.peak)}%`);
-    const reason = run.endReason && (END_REASON_LABELS[run.endReason] ?? run.endReason);
+    const reason = run.endReason && END_REASON_LABELS[run.endReason];
     return html`<li
       class="status-${run.status}"
       title=${run.decision ?? nothing}
