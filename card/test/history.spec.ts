@@ -6,12 +6,14 @@ import { expect, test, type Page } from "@playwright/test";
 
 import {
   cardConfig,
+  dialogsClosed,
   helperHass,
   historyCalls,
   historyOf,
   historyPopup,
   liveReading,
   mountCard,
+  pressBack,
   type HelperOptions,
   type MountOptions,
 } from "./harness";
@@ -530,6 +532,13 @@ test("Esc closes the popup", async ({ page }) => {
   const popup = await openPopup(page);
   await page.keyboard.press("Escape");
   await expect(popup).toBeHidden();
+});
+
+test("Back closes the popup: Home Assistant's dialog manager closes it", async ({ page }) => {
+  const popup = await openPopup(page);
+  await pressBack(page);
+  await expect(popup).toBeHidden();
+  await expect.poll(() => dialogsClosed(page)).toEqual(["mei-humidity-control-history"]);
 });
 
 test("the close button closes the popup, and it opens again", async ({ page }) => {

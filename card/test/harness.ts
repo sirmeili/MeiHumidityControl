@@ -171,6 +171,10 @@ export async function mountCard(
         await dialog.showDialog(dialogParams);
       });
       w.__dialogs = dialogs;
+      w.__dialogsClosed = [];
+      document.addEventListener("dialog-closed", (e) =>
+        w.__dialogsClosed.push((e as CustomEvent).detail.dialog),
+      );
       const card = document.createElement("mei-humidity-control-card") as any;
       card.setConfig(config);
       card.hass = { ...hass, callService: async () => undefined, callWS };
@@ -323,6 +327,20 @@ export async function hold(page: Page, target: import("@playwright/test").Locato
   await page.mouse.down();
   await page.waitForTimeout(800);
   await page.mouse.up();
+}
+
+/** Back on a phone: Home Assistant's dialog manager calls `closeDialog()` on
+ * the open dialogs. */
+export async function pressBack(page: Page) {
+  await page.evaluate(() => {
+    for (const dialog of Object.values((window as any).__dialogs)) (dialog as any).closeDialog();
+  });
+}
+
+/** The dialogs that have told Home Assistant's dialog manager they closed
+ * (`dialog-closed`), by tag. */
+export async function dialogsClosed(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as any).__dialogsClosed);
 }
 
 /** The history popup's dialog. */
