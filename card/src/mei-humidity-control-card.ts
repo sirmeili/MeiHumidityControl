@@ -15,6 +15,7 @@ import {
 } from "./actions";
 import { controlsFor, manualRunTimeEntity, type Control } from "./controls";
 import "./editor";
+import { openHistory } from "./history-popup";
 import { gaugeStyles } from "./gauge";
 import type { HomeAssistant } from "./hass";
 import { DEFAULT_LAYOUT, LAYOUTS } from "./layouts";
@@ -171,20 +172,10 @@ class MeiHumidityControlCard extends LitElement {
     );
   }
 
-  /** The History action. Until the history popup exists (#47), it opens the
-   * Status sensor's details. */
+  /** The History action: the history popup. */
   private _openHistory(statusId: string) {
-    this._moreInfo(statusId);
-  }
-
-  private _moreInfo(entityId: string) {
-    this.dispatchEvent(
-      new CustomEvent("hass-more-info", {
-        detail: { entityId },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    const { device, name, reference_name } = this._config ?? {};
+    openHistory(this, { statusId, settings: { device, name, reference_name } });
   }
 
   static styles = [

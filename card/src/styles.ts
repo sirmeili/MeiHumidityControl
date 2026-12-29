@@ -5,7 +5,8 @@ import { css } from "lit";
 // shower 0.76, idle 0.70, not clearing 0.58, humid 0.55, hands off 0.48), so they
 // stay apart for colour-blind viewers. `--mhc-color` is the state's colour,
 // `--mhc-soft` its tint behind the icon. Override `--mhc-<status>-color` in a theme
-// to change one.
+// to change one. Each status's own colour is also `--mhc-<status>` (e.g.
+// `--mhc-not-clearing`), for drawing runs of several kinds at once.
 //
 // Text in the state's colour uses `--mhc-text`: the colour mixed half and half
 // with the theme's text colour. The light colours (amber, the shower blue) are
@@ -14,31 +15,37 @@ import { css } from "lit";
 // hue. Fills, ticks and icons keep `--mhc-color`.
 export const statusColors = css`
   :host {
-    --mhc-color: var(--mhc-idle-color, var(--grey-color, #9e9e9e));
-  }
-  :host([status="manual"]) {
-    --mhc-color: var(--mhc-manual-color, var(--amber-color, #ffc107));
-  }
-  :host([status="shower"]) {
-    --mhc-color: var(
+    --mhc-idle: var(--mhc-idle-color, var(--grey-color, #9e9e9e));
+    --mhc-manual: var(--mhc-manual-color, var(--amber-color, #ffc107));
+    --mhc-shower: var(
       --mhc-shower-color,
       color-mix(in oklab, var(--blue-color, #2196f3) 70%, white)
     );
-  }
-  :host([status="not_clearing"]) {
-    --mhc-color: var(
+    --mhc-not-clearing: var(
       --mhc-not-clearing-color,
       color-mix(in oklab, var(--red-color, #f44336) 90%, black)
     );
-  }
-  :host([status="humid"]) {
-    --mhc-color: var(
+    --mhc-humid: var(
       --mhc-humid-color,
       color-mix(in oklab, var(--teal-color, #009688) 90%, black)
     );
+    --mhc-hands-off: var(--mhc-hands-off-color, var(--deep-purple-color, #6e41ab));
+    --mhc-color: var(--mhc-idle);
+  }
+  :host([status="manual"]) {
+    --mhc-color: var(--mhc-manual);
+  }
+  :host([status="shower"]) {
+    --mhc-color: var(--mhc-shower);
+  }
+  :host([status="not_clearing"]) {
+    --mhc-color: var(--mhc-not-clearing);
+  }
+  :host([status="humid"]) {
+    --mhc-color: var(--mhc-humid);
   }
   :host([status="hands_off"]) {
-    --mhc-color: var(--mhc-hands-off-color, var(--deep-purple-color, #6e41ab));
+    --mhc-color: var(--mhc-hands-off);
   }
   :host([greyed]) {
     --mhc-color: var(--disabled-text-color, #bdbdbd);

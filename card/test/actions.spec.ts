@@ -3,7 +3,15 @@
 
 import { expect, test } from "@playwright/test";
 
-import { cardConfig, helperHass, hold, mountCard, recordSent, sent } from "./harness";
+import {
+  cardConfig,
+  helperHass,
+  historyPopup,
+  hold,
+  mountCard,
+  recordSent,
+  sent,
+} from "./harness";
 
 const STATUS_ID = "sensor.bath_fan_status";
 
@@ -13,10 +21,8 @@ for (const layout of ["line", "gauge", "graph"]) {
       const card = await mountCard(page, cardConfig({ layout }), helperHass());
       await recordSent(page);
       await card.locator("ha-card").click();
-      // History opens the Status sensor's details until the history popup exists.
-      await expect.poll(() => sent(page)).toEqual([
-        { event: "hass-more-info", detail: { entityId: STATUS_ID } },
-      ]);
+      await expect(historyPopup(page)).toBeVisible();
+      expect(await sent(page)).toEqual([]);
     });
 
     test("by default, double tapping the card does nothing of its own", async ({ page }) => {
@@ -24,11 +30,9 @@ for (const layout of ["line", "gauge", "graph"]) {
       await recordSent(page);
       await card.locator("ha-card").dblclick();
       await page.waitForTimeout(400);
-      // Each tap of the two is a tap.
-      expect(await sent(page)).toEqual([
-        { event: "hass-more-info", detail: { entityId: STATUS_ID } },
-        { event: "hass-more-info", detail: { entityId: STATUS_ID } },
-      ]);
+      // Each tap of the two is a tap: History, and nothing sent.
+      await expect(historyPopup(page)).toBeVisible();
+      expect(await sent(page)).toEqual([]);
     });
 
     test("by default, holding the card opens the Status sensor's details", async ({ page }) => {
@@ -86,6 +90,7 @@ test("a tap set to none does nothing", async ({ page }) => {
   await card.locator("ha-card").click();
   await page.waitForTimeout(400);
   expect(await sent(page)).toEqual([]);
+  await expect(historyPopup(page)).toHaveCount(0);
 });
 
 test("a hold set to History opens History", async ({ page }) => {
@@ -96,8 +101,8 @@ test("a hold set to History opens History", async ({ page }) => {
   );
   await recordSent(page);
   await hold(page, card.locator("ha-card"));
-  await page.waitForTimeout(400);
-  expect(await sent(page)).toEqual([{ event: "hass-more-info", detail: { entityId: STATUS_ID } }]);
+  await expect(historyPopup(page)).toBeVisible();
+  expect(await sent(page)).toEqual([]);
 });
 
 test("a hold set to a Home Assistant action sends it as a hold", async ({ page }) => {
@@ -152,8 +157,8 @@ test("a double tap set to History opens History", async ({ page }) => {
   );
   await recordSent(page);
   await card.locator("ha-card").dblclick();
-  await page.waitForTimeout(400);
-  expect(await sent(page)).toEqual([{ event: "hass-more-info", detail: { entityId: STATUS_ID } }]);
+  await expect(historyPopup(page)).toBeVisible();
+  expect(await sent(page)).toEqual([]);
 });
 
 test("with a double tap set, a single tap is still a tap", async ({ page }) => {
@@ -164,9 +169,8 @@ test("with a double tap set, a single tap is still a tap", async ({ page }) => {
   );
   await recordSent(page);
   await card.locator("ha-card").click();
-  await expect.poll(() => sent(page)).toEqual([
-    { event: "hass-more-info", detail: { entityId: STATUS_ID } },
-  ]);
+  await expect(historyPopup(page)).toBeVisible();
+  expect(await sent(page)).toEqual([]);
 });
 
 for (const [status, button, entity] of [
@@ -186,6 +190,7 @@ for (const [status, button, entity] of [
     expect(await sent(page)).toEqual([
       { service: "button.press", data: { entity_id: entity } },
     ]);
+    await expect(historyPopup(page)).toHaveCount(0);
   });
 }
 
