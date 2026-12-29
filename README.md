@@ -91,7 +91,7 @@ The card greys out when the humidity sensor is unavailable, and when its data is
 
 #### Tap, hold and double tap
 
-Set what they do in the card's editor, or with `tap_action`, `hold_action` and `double_tap_action`, as on Home Assistant's own cards. Each takes Home Assistant's standard actions (`more-info`, `toggle`, `navigate`, `url`, `perform-action`, `assist`, `none`) or `history`, which opens the card's history. `more-info` opens the Status sensor's details.
+Set what they do in the card's editor, or with `tap_action`, `hold_action` and `double_tap_action`, as on Home Assistant's own cards. Each takes Home Assistant's standard actions (`more-info`, `toggle`, `navigate`, `url`, `perform-action`, `assist`, `none`) or `history`, which opens the history popup: the last 24 hours of bathroom and reference humidity, with the running run shaded and its stop line drawn. Hover the graph to read the values at any time. `more-info` opens the Status sensor's details.
 
 | Gesture | Default |
 | --- | --- |
@@ -105,8 +105,6 @@ tap_action:
 ```
 
 The Gauge layout's buttons only do their own thing.
-
-> Until the history popup is released, `history` opens the Status sensor's details.
 
 ## Tuning
 
