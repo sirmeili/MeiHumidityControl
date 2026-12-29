@@ -25,12 +25,14 @@ export interface HelperOptions {
   /** Gives the device its Run, Stop and +15 min buttons, so the Gauge layout
    * shows controls. */
   buttons?: boolean;
+  /** When the states were last updated; the real time by default. */
+  now?: number;
 }
 
 /** A fake `hass` as plain data; the mount helpers add `callService` and `callWS`
  * in the page. */
 export function helperHass(options: HelperOptions = {}) {
-  const now = new Date().toISOString();
+  const now = new Date(options.now ?? Date.now()).toISOString();
   const attributes: Record<string, unknown> = {
     humidity: 59,
     humidity_available: true,

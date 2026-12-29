@@ -111,6 +111,8 @@ export interface HumidityChartInput {
   referencePaused?: boolean;
   /** The running run's stop line, if any. */
   stop?: number;
+  /** Where the stop line starts (the run's start); the window's start if unset. */
+  stopFrom?: number;
   /** Other values the humidity scale must include (the humidity now). */
   include?: number[];
 }
@@ -148,7 +150,7 @@ export function humidityChart(input: HumidityChartInput): HumidityChart {
 
   const stopLine =
     stop !== undefined
-      ? svg`<line class="stop" x1="0" x2=${W} y1=${y(stop)} y2=${y(stop)}></line>`
+      ? svg`<line class="stop" x1=${input.stopFrom === undefined ? "0" : x(input.stopFrom)} x2=${W} y1=${y(stop)} y2=${y(stop)}></line>`
       : nothing;
   const lines = [
     ...paths(input.reference, to, x, y).map(
