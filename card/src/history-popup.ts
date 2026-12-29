@@ -89,6 +89,8 @@ export interface PopupRun {
   endReason?: string;
   /** A finished run's decision text. */
   decision?: string;
+  /** When a shower run went not clearing, if it did and the time is known. */
+  notClearingAt?: number;
 }
 
 function isRunKind(v: unknown): v is RunKind {
@@ -106,11 +108,13 @@ function loggedRuns(view: StatusView): PopupRun[] {
     const start = time(entry.start);
     const end = time(entry.end);
     if (start === undefined || end === undefined) continue;
+    const notClearingAt = time(entry.not_clearing_at);
     runs.push({
       kind: entry.kind,
-      status: entry.kind,
+      status: notClearingAt === undefined ? entry.kind : "not_clearing",
       start,
       end,
+      notClearingAt,
       peak: typeof entry.peak === "number" ? entry.peak : undefined,
       endReason: typeof entry.end_reason === "string" ? entry.end_reason : undefined,
       decision: typeof entry.decision === "string" ? entry.decision : undefined,
@@ -119,6 +123,29 @@ function loggedRuns(view: StatusView): PopupRun[] {
   return runs.sort((a, b) => a.start - b.start);
 }
 
+/** A stretch of hands off from the run log; `end` undefined while it lasts. */
+interface HandsOff {
+  start: number;
+  end?: number;
+}
+
+/** The hands-off stretches in the Status sensor's `run_log`, oldest first. */
+function handsOffStretches(view: StatusView): HandsOff[] {
+  const log = view.attributes.run_log;
+  if (!Array.isArray(log)) return [];
+  const stretches: HandsOff[] = [];
+  for (const entry of log as Record<string, unknown>[]) {
+    if (!entry || entry.kind !== "hands_off") continue;
+    const start = time(entry.start);
+    if (start === undefined) continue;
+    stretches.push({ start, end: time(entry.end) });
+  }
+  return stretches.sort((a, b) => a.start - b.start);
+}
+
+/** The id of the hatching pattern that hands-off stretches are filled with. */
+const HATCH = "mhc-hands-off-hatch";
+
 /** The running run, from the Status sensor's attributes. */
 function runningRun(view: StatusView): PopupRun | undefined {
   if (!view.running) return undefined;
@@ -126,7 +153,13 @@ function runningRun(view: StatusView): PopupRun | undefined {
   if (start === undefined) return undefined;
   const kind: RunKind =
     view.value === "humid" ? "humid" : view.value === "manual" ? "manual" : "shower";
-  return { kind, status: view.value, start, peak: attrNumber(view, "peak_humidity") };
+  return {
+    kind,
+    status: view.value,
+    start,
+    peak: attrNumber(view, "peak_humidity"),
+    notClearingAt: time(view.attributes.not_clearing_at),
+  };
 }
 
 /** The reading in force at `t`: the last one at or before it. */
@@ -147,6 +180,12 @@ export interface HistoryParams {
 }
 
 /** Opens the history popup for a card, through Home Assistant's dialog manager. */
+/** A run's name in the run list and the tooltip. */
+function runName(run: PopupRun): string {
+  const name = RUN_KIND_LABELS[run.kind];
+  return run.status === "not_clearing" ? `${name} · not clearing` : name;
+}
+
 export function openHistory(from: HTMLElement, params: HistoryParams) {
   from.dispatchEvent(
     new CustomEvent("show-dialog", {
@@ -297,6 +336,10 @@ class MeiHumidityControlHistory extends LitElement {
 
     const running = runningRun(view);
     const runs = [...loggedRuns(view), ...(running ? [running] : [])];
+    // Hands-off stretches, cut to the window (one may have begun days ago).
+    const handsOff = handsOffStretches(view)
+      .map((h) => ({ start: Math.max(h.start, from), end: h.end ?? now }))
+      .filter((h) => h.end > h.start);
     const stop = running ? attrNumber(view, "stop_target") : undefined;
     const humidityNow = view.greyedBecause === "humidity unavailable" ? undefined : view.humidity;
 
@@ -343,7 +386,23 @@ class MeiHumidityControlHistory extends LitElement {
             @pointermove=${(ev: PointerEvent) => this._pointerMove(ev, from)}
             @pointerleave=${this._pointerLeave}
           >
+            <defs>
+              <pattern id=${HATCH} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
+                <line class="hatch" x1="0" y1="0" x2="0" y2="10"></line>
+              </pattern>
+            </defs>
             ${grid.map((v) => svg`<line class="grid" x1="0" x2=${W} y1=${chart.y(v)} y2=${chart.y(v)}></line>`)}
+            ${handsOff.map(
+              (h) => svg`<rect
+                class="hands-off"
+                x=${chart.x(h.start)}
+                y="0"
+                width=${Math.max(Number(chart.x(h.end)) - Number(chart.x(h.start)), 0)}
+                height=${H}
+                fill="url(#${HATCH})"
+                aria-label="hands off"
+              ></rect>`,
+            )}
             ${runs.map((run) => this._band(run, chart.x, now, this._samePointed(run)))}
             ${chart.stopLine}
             ${chart.lines}
@@ -351,6 +410,12 @@ class MeiHumidityControlHistory extends LitElement {
               ? nothing
               : svg`<line class="cursor" x1=${chart.x(this._hoverT)} x2=${chart.x(this._hoverT)} y1="0" y2=${H}></line>`}
           </svg>
+          ${handsOff.map(
+            (h) =>
+              html`<span class="hands-off-label" style="left:${((h.start - from) / WINDOW_MS) * 100}%"
+                >hands off</span
+              >`,
+          )}
           <div class="scale" aria-hidden="true">
             ${grid.map((v) => html`<span style="top:${(Number(chart.y(v)) / H) * 100}%">${v}%</span>`)}
           </div>
@@ -384,19 +449,32 @@ class MeiHumidityControlHistory extends LitElement {
     </dialog>`;
   }
 
-  /** A run's shading on the graph, in its status colour. */
+  /** A run's shading on the graph, in its status colour. A shower run that
+   * went not clearing is shaded as a shower run up to then and red after. */
   private _band(run: PopupRun, x: (t: number) => string, now: number, pointed: boolean) {
+    const end = run.end ?? now;
+    const split = run.notClearingAt;
     const x1 = Number(x(run.start));
-    const x2 = Number(x(run.end ?? now));
+    const x2 = Number(x(split ?? end));
     const label = `${RUN_KIND_LABELS[run.kind]}, ${run.end === undefined ? "running" : "ended"}`;
+    const classes = `${run.end === undefined ? "running" : ""} ${pointed ? "pointed" : ""}`;
     return svg`<rect
-      class="run status-${run.status} ${run.end === undefined ? "running" : ""} ${pointed ? "pointed" : ""}"
+      class="run status-${split === undefined ? run.status : run.kind} ${classes}"
       x=${x1}
       y="0"
       width=${Math.max(x2 - x1, 0)}
       height=${H}
       aria-label=${label}
-    ></rect>`;
+    ></rect>${split === undefined
+      ? nothing
+      : svg`<rect
+          class="not-clearing status-not_clearing ${classes}"
+          x=${x2}
+          y="0"
+          width=${Math.max(Number(x(end)) - x2, 0)}
+          height=${H}
+          aria-label=${`${RUN_KIND_LABELS[run.kind]}, not clearing`}
+        ></rect>`}`;
   }
 
   /** A run's row in the run list: start, kind, length, peak and how it ended. */
@@ -414,7 +492,7 @@ class MeiHumidityControlHistory extends LitElement {
       <span class="start">${this._time(run.start)}</span>
       <span class="dot"></span>
       <span class="what"
-        ><span class="kind">${RUN_KIND_LABELS[run.kind]}</span>
+        ><span class="kind">${runName(run)}</span>
         <span class="details">· ${details.join(" · ")}</span></span
       >
       <span class="end"
@@ -562,13 +640,16 @@ class MeiHumidityControlHistory extends LitElement {
         height: 260px;
         overflow: visible;
       }
-      .run {
+      .run,
+      .not-clearing {
         fill-opacity: 0.25;
       }
-      .run.running {
+      .run.running,
+      .not-clearing.running {
         fill-opacity: 0.35;
       }
-      .run.pointed {
+      .run.pointed,
+      .not-clearing.pointed {
         fill-opacity: 0.55;
       }
       .status-shower {
@@ -583,8 +664,23 @@ class MeiHumidityControlHistory extends LitElement {
       .status-not_clearing {
         --mhc-run: var(--mhc-not-clearing);
       }
-      .run {
+      .run,
+      .not-clearing {
         fill: var(--mhc-run);
+      }
+      .hatch {
+        stroke: var(--mhc-hands-off);
+        stroke-opacity: 0.3;
+        stroke-width: 3;
+      }
+      .hands-off-label {
+        position: absolute;
+        top: 4px;
+        margin-left: 4px;
+        pointer-events: none;
+        font-size: 11px;
+        white-space: nowrap;
+        color: color-mix(in oklab, var(--mhc-hands-off) 60%, var(--secondary-text-color));
       }
       .cursor {
         stroke: var(--secondary-text-color, #727272);

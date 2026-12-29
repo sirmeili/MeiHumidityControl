@@ -229,6 +229,8 @@ for (const [reason, words] of [
   ["extra_time_up", "extra time up"],
   ["overall_cap", "overall cap"],
   ["stopped", "stopped"],
+  ["turned_off_by_hand", "turned off by hand"],
+  ["hands_off", "hands off"],
 ]) {
   test(`a run that ended with ${reason} says "ended: ${words}"`, async ({ page }) => {
     const popup = await openPopup(page, {
@@ -237,6 +239,141 @@ for (const [reason, words] of [
     await expect(popup.getByRole("listitem")).toContainText(`ended: ${words}`);
   });
 }
+
+test("a logged shower run turns red from when it went not clearing, in one row", async ({ page }) => {
+  const run = {
+    ...logged("shower", 3 * 60, 60, "extra_time_up", "Off: still 82% after 60 min of extra run time", 85),
+    not_clearing_at: new Date(NOW - 2 * 60 * 60_000).toISOString(),
+  };
+  const popup = await openPopup(page, { attributes: { run_log: [run] } });
+  await page.evaluate(() => {
+    document.body.style.setProperty("--mhc-shower-color", "rgb(1, 1, 1)");
+    document.body.style.setProperty("--mhc-not-clearing-color", "rgb(9, 9, 9)");
+  });
+  // Shower colour from 3 hours ago to 2 hours ago, then red to its end an hour ago.
+  const shower = popup.locator("svg rect.run");
+  await expect(shower).toHaveCount(1);
+  expect(Number(await shower.getAttribute("x"))).toBeCloseTo(1000 * (1 - 180 / 1440), 1);
+  expect(Number(await shower.getAttribute("width"))).toBeCloseTo(1000 * (60 / 1440), 0);
+  await expect(shower).toHaveCSS("fill", "rgb(1, 1, 1)");
+  const red = popup.locator("svg rect.not-clearing");
+  await expect(red).toHaveCount(1);
+  await expect(red).toHaveAttribute("aria-label", "Shower run, not clearing");
+  expect(Number(await red.getAttribute("x"))).toBeCloseTo(1000 * (1 - 120 / 1440), 1);
+  expect(Number(await red.getAttribute("width"))).toBeCloseTo(1000 * (60 / 1440), 0);
+  await expect(red).toHaveCSS("fill", "rgb(9, 9, 9)");
+
+  const rows = popup.getByRole("listitem");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveText(
+    /18:40\s*Shower run · not clearing\s*· 2 h · peak 85%\s*ended: extra time up/,
+  );
+});
+
+test("the running shower run's band turns red once it is not clearing", async ({ page }) => {
+  const popup = await openPopup(page, {
+    ...SHOWER_RUN,
+    status: "not_clearing",
+    attributes: {
+      ...SHOWER_RUN.attributes,
+      alert_sent: true,
+      not_clearing_at: new Date(NOW - 6 * 60_000).toISOString(),
+    },
+  });
+  await page.evaluate(() => {
+    document.body.style.setProperty("--mhc-shower-color", "rgb(1, 1, 1)");
+    document.body.style.setProperty("--mhc-not-clearing-color", "rgb(9, 9, 9)");
+  });
+  // Shower colour from 18 minutes ago, red from 6 minutes ago up to now.
+  const shower = popup.locator("svg rect.run");
+  expect(Number(await shower.getAttribute("x"))).toBeCloseTo(1000 * (1 - 18 / 1440), 1);
+  expect(Number(await shower.getAttribute("width"))).toBeCloseTo(1000 * (12 / 1440), 0);
+  await expect(shower).toHaveCSS("fill", "rgb(1, 1, 1)");
+  const red = popup.locator("svg rect.not-clearing");
+  expect(Number(await red.getAttribute("x"))).toBeCloseTo(1000 * (1 - 6 / 1440), 1);
+  expect(Number(await red.getAttribute("width"))).toBeCloseTo(1000 * (6 / 1440), 0);
+  await expect(red).toHaveCSS("fill", "rgb(9, 9, 9)");
+  await expect(popup.getByRole("listitem")).toContainText("Shower run · not clearing");
+});
+
+for (const [reason, kind, words, name] of [
+  ["became_shower", "shower", "became a shower run", "Shower run"],
+  ["became_humid", "humid", "became a humid run", "Humid run"],
+]) {
+  test(`a manual run that ${words} shows as two bands side by side and two rows`, async ({ page }) => {
+    const popup = await openPopup(page, {
+      attributes: {
+        run_log: [
+          logged("manual", 90, 70, reason, "Manual run time up, humidity 82% is above the 80% limit", 82),
+          logged(kind, 70, 40, "settled", "Off: settled at 66%, 16% below the peak", 84),
+        ],
+      },
+    });
+    const bands = popup.locator("svg rect.run");
+    await expect(bands).toHaveCount(2);
+    await expect(bands.nth(0)).toHaveAttribute("aria-label", "Manual run, ended");
+    await expect(bands.nth(1)).toHaveAttribute("aria-label", `${name}, ended`);
+    // Side by side: the second starts where the first ends.
+    const x = Number(await bands.nth(0).getAttribute("x"));
+    const width = Number(await bands.nth(0).getAttribute("width"));
+    expect(Number(await bands.nth(1).getAttribute("x"))).toBeCloseTo(x + width, 1);
+
+    const rows = popup.getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toHaveText(new RegExp(`20:30\\s*${name}\\s*· 30 min · peak 84%\\s*ended: settled`));
+    await expect(rows.nth(1)).toHaveText(new RegExp(`20:10\\s*Manual run\\s*· 20 min · peak 82%\\s*ended: ${words}`));
+  });
+}
+
+/** A hands-off stretch as the run log carries it; `endAgo` null while still
+ * hands off. */
+function handsOff(startAgo: number, endAgo: number | null) {
+  return {
+    kind: "hands_off",
+    start: new Date(NOW - startAgo * 60_000).toISOString(),
+    end: endAgo === null ? null : new Date(NOW - endAgo * 60_000).toISOString(),
+    peak: null,
+    end_reason: null,
+    decision: null,
+    not_clearing_at: null,
+  };
+}
+
+test("a hands-off stretch is drawn as a faint hatched band labelled hands off, with no row", async ({ page }) => {
+  const popup = await openPopup(page, {
+    attributes: {
+      run_log: [
+        logged("shower", 5 * 60, 4 * 60, "hands_off", "Hands off: automatic control turned off", 88),
+        handsOff(4 * 60, 2 * 60),
+      ],
+    },
+  });
+  const band = popup.locator("svg rect.hands-off");
+  await expect(band).toHaveCount(1);
+  await expect(band).toHaveAttribute("aria-label", "hands off");
+  // 4 hours ago to 2 hours ago.
+  expect(Number(await band.getAttribute("x"))).toBeCloseTo(1000 * (1 - 240 / 1440), 1);
+  expect(Number(await band.getAttribute("width"))).toBeCloseTo(1000 * (120 / 1440), 0);
+  // Hatched: filled with a pattern, not a colour.
+  await expect(band).toHaveCSS("fill", /url\(/);
+  await expect(popup.locator("svg pattern line")).toHaveCount(1);
+  await expect(popup.getByText("hands off", { exact: true })).toBeVisible();
+  // Only the run it ended has a row, and it isn't a run band.
+  await expect(popup.locator("svg rect.run")).toHaveCount(1);
+  const rows = popup.getByRole("listitem");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveText(/Shower run\s*· 1 h · peak 88%\s*ended: hands off/);
+});
+
+test("a hands-off stretch still going is drawn up to now, from the window's start at most", async ({ page }) => {
+  const popup = await openPopup(page, { status: "hands_off", attributes: { run_log: [handsOff(30 * 60, null)] } });
+  const band = popup.locator("svg rect.hands-off");
+  await expect(band).toHaveCount(1);
+  expect(Number(await band.getAttribute("x"))).toBeCloseTo(0, 1);
+  expect(Number(await band.getAttribute("width"))).toBeCloseTo(1000, 0);
+  await expect(popup.getByRole("listitem")).toHaveCount(0);
+  await expect(popup.getByText("No runs in the last 24 hours")).toBeVisible();
+});
 
 test("the running run is listed above the logged runs", async ({ page }) => {
   const popup = await openPopup(page, {
