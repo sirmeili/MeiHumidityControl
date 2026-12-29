@@ -785,6 +785,7 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
         "humidity_available": s.window.humidity is not None,
         "fan_on": s.fan_on,
         "alert_sent": run.alert_sent_at is not None if run else False,
+        "not_clearing_at": at(run.alert_sent_at) if run else None,
         "shower_run": run.kind is RunKind.SHOWER if run else False,
         "last_decision": s.last_decision,
         "updated_at": now,

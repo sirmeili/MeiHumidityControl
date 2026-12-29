@@ -161,6 +161,18 @@ def test_a_shower_run_not_clearing_then_extra_time_up_is_logged_with_its_alert_t
     assert entry["decision"] == "Off: still 82% after 60 min of extra run time"
 
 
+def test_the_status_says_when_the_running_shower_run_went_not_clearing():
+    room = settled_room(Tuning(alert_after_shower=45, extra_run_time_after_alert=60))
+    room.play(13, ramp(60, 2, top=85))
+    assert room.status.attributes["not_clearing_at"] is None
+    room.humidity(82)
+    room.play(50, 82)
+    [alerted] = room.times_of(Alert)
+
+    assert room.status.value == "not_clearing"
+    assert room.status.attributes["not_clearing_at"] == at(alerted)
+
+
 def test_a_run_ended_by_the_overall_cap_is_logged():
     room = settled_room(Tuning(never_run_longer_than=180))
     room.play(13, ramp(60, 2, top=85))
