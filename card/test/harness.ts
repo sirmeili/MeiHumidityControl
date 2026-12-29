@@ -22,6 +22,9 @@ export interface HelperOptions {
   attributes?: Record<string, unknown>;
   /** The reference sensor's friendly name; undefined leaves it without one. */
   referenceFriendlyName?: string;
+  /** Gives the device its Run, Stop and +15 min buttons, so the Gauge layout
+   * shows controls. */
+  buttons?: boolean;
 }
 
 /** A fake `hass` as plain data; the mount helpers add `callService` and `callWS`
@@ -63,16 +66,25 @@ export function helperHass(options: HelperOptions = {}) {
         : { friendly_name: options.referenceFriendlyName },
     );
   }
+  const entity = (entity_id: string, translation_key: string) => ({
+    entity_id,
+    device_id: DEVICE_ID,
+    platform: "meihumiditycontrol",
+    translation_key,
+  });
+  const entities: Record<string, ReturnType<typeof entity>> = {
+    [STATUS_ID]: entity(STATUS_ID, "status"),
+  };
+  if (options.buttons) {
+    for (const key of ["run", "stop", "extend"]) {
+      const id = `button.bath_fan_${key}`;
+      entities[id] = entity(id, key);
+      states[id] = state(id, "unknown");
+    }
+  }
   return {
     states,
-    entities: {
-      [STATUS_ID]: {
-        entity_id: STATUS_ID,
-        device_id: DEVICE_ID,
-        platform: "meihumiditycontrol",
-        translation_key: "status",
-      },
-    },
+    entities,
     devices: {
       [DEVICE_ID]: {
         id: DEVICE_ID,
@@ -186,4 +198,45 @@ export async function mountCardInGridCell(
     { config, hass, height: cellHeight(rows) },
   );
   return page.locator("mei-humidity-control-card");
+}
+
+/** What the card has sent since `recordSent`: Home Assistant's card action and
+ * more-info events, and service calls, in order. */
+export type Sent =
+  | { event: "hass-action"; detail: { config: Record<string, unknown>; action: string } }
+  | { event: "hass-more-info"; detail: { entityId: string } }
+  | { service: string; data: Record<string, unknown> };
+
+/** Starts recording the events the card fires up to Home Assistant and the
+ * services it calls. Call after mounting. */
+export async function recordSent(page: Page) {
+  await page.evaluate(() => {
+    const sent: unknown[] = [];
+    (window as any).__sent = sent;
+    for (const event of ["hass-action", "hass-more-info"]) {
+      document.addEventListener(event, (e) =>
+        sent.push({ event, detail: JSON.parse(JSON.stringify((e as CustomEvent).detail)) }),
+      );
+    }
+    const card = document.querySelector("mei-humidity-control-card") as any;
+    card.hass = {
+      ...card.hass,
+      callService: async (domain: string, service: string, data: Record<string, unknown>) => {
+        sent.push({ service: `${domain}.${service}`, data });
+      },
+    };
+  });
+}
+
+export async function sent(page: Page): Promise<Sent[]> {
+  return page.evaluate(() => (window as any).__sent);
+}
+
+/** Presses and holds the card for longer than a hold. */
+export async function hold(page: Page, target: import("@playwright/test").Locator) {
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(800);
+  await page.mouse.up();
 }

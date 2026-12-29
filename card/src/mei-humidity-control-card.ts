@@ -4,6 +4,15 @@
 
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import {
+  GESTURES,
+  GestureHandler,
+  HISTORY_ACTION,
+  actionFor,
+  actionKey,
+  type ActionSettings,
+  type Gesture,
+} from "./actions";
 import { controlsFor, manualRunTimeEntity, type Control } from "./controls";
 import "./editor";
 import { gaugeStyles } from "./gauge";
@@ -14,7 +23,7 @@ import { cardNames, type CardNameSettings } from "./names";
 import { CARD_TYPE, findEntity, firstDevice, readStatus } from "./status";
 import { statusColors } from "./styles";
 
-export interface CardConfig extends CardNameSettings {
+export interface CardConfig extends CardNameSettings, ActionSettings {
   type: string;
   layout?: string;
 }
@@ -30,6 +39,10 @@ class MeiHumidityControlCard extends LitElement {
   hass?: HomeAssistant;
   private _config?: CardConfig;
   private _timer?: number;
+  private _gestures = new GestureHandler(
+    (gesture) => this._handleAction(gesture),
+    () => actionFor(this._config ?? {}, "double_tap").action !== "none",
+  );
 
   static getConfigElement() {
     return document.createElement(`${CARD_TYPE}-editor`);
@@ -69,6 +82,7 @@ class MeiHumidityControlCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.clearInterval(this._timer);
+    this._gestures.cancel();
   }
 
   private get _statusEntity() {
@@ -110,7 +124,16 @@ class MeiHumidityControlCard extends LitElement {
       call: (control: Control) => this._call(control),
     };
     return html`
-      <ha-card @click=${() => this._moreInfo(id)} tabindex="0">
+      <ha-card
+        tabindex="0"
+        @pointerdown=${this._gestures.pointerDown}
+        @pointerup=${this._gestures.pointerEnd}
+        @pointercancel=${this._gestures.pointerEnd}
+        @pointerleave=${this._gestures.pointerEnd}
+        @click=${this._gestures.click}
+        @contextmenu=${this._gestures.contextMenu}
+        @keydown=${this._gestures.keyDown}
+      >
         ${this._layout.render(names, view, ctx)}
       </ha-card>
     `;
@@ -123,6 +146,35 @@ class MeiHumidityControlCard extends LitElement {
 
   private _call(control: Control) {
     this.hass?.callService(control.domain, control.service, { entity_id: control.entityId });
+  }
+
+  /** Carries out what the card's config sets for `gesture`. History is the
+   * card's own; any other action goes to Home Assistant with the card's config,
+   * its `entity` the Status sensor (what more-info opens). */
+  private _handleAction(gesture: Gesture) {
+    const id = this._statusEntity;
+    if (!this._config || !id) return;
+    const action = actionFor(this._config, gesture);
+    if (action.action === "none") return;
+    if (action.action === HISTORY_ACTION) {
+      this._openHistory(id);
+      return;
+    }
+    const config: Record<string, unknown> = { ...this._config, entity: id };
+    for (const g of GESTURES) config[actionKey(g)] = actionFor(this._config, g);
+    this.dispatchEvent(
+      new CustomEvent("hass-action", {
+        detail: { config, action: gesture },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  /** The History action. Until the history popup exists (#47), it opens the
+   * Status sensor's details. */
+  private _openHistory(statusId: string) {
+    this._moreInfo(statusId);
   }
 
   private _moreInfo(entityId: string) {

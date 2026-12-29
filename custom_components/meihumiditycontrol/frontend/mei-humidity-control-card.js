@@ -24,6 +24,89 @@ const t=globalThis,i$1=t=>t,s$1=t.trustedTypes,e=s$1?s$1.createPolicy("lit-html"
  * SPDX-License-Identifier: BSD-3-Clause
  */const s=globalThis;class i extends y$1{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0;}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const r=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=D(r,this.renderRoot,this.renderOptions);}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(true);}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(false);}render(){return E}}i._$litElement$=true,i["finalized"]=true,s.litElementHydrateSupport?.({LitElement:i});const o=s.litElementPolyfillSupport;o?.({LitElement:i});(s.litElementVersions??=[]).push("4.2.2");
 
+// What tap, hold and double tap do on the card (`tap_action`, `hold_action`,
+// `double_tap_action`): Home Assistant's standard actions, sent up through its
+// card action event, or History, which the card handles itself.
+/** The card's own action: opens the history popup. */
+const HISTORY_ACTION = "history";
+const GESTURES = ["tap", "hold", "double_tap"];
+const DEFAULT_ACTIONS = {
+    tap: { action: HISTORY_ACTION },
+    hold: { action: "more-info" },
+    double_tap: { action: "none" },
+};
+const actionKey = (gesture) => `${gesture}_action`;
+/** The action set for `gesture`, or its default. */
+function actionFor(config, gesture) {
+    return config[actionKey(gesture)] ?? DEFAULT_ACTIONS[gesture];
+}
+const HOLD_MS = 500;
+const DOUBLE_TAP_MS = 250;
+/** Tells tap, hold and double tap apart on the card's `ha-card`. Presses that
+ * start on a button (the Gauge layout's controls) are the button's alone. A
+ * tap waits for a possible second tap only while double tap does something. */
+class GestureHandler {
+    constructor(_run, _doubleTapEnabled) {
+        this._run = _run;
+        this._doubleTapEnabled = _doubleTapEnabled;
+        this._held = false;
+        this.pointerDown = (ev) => {
+            if (ev.button !== 0 || fromButton(ev))
+                return;
+            this._held = false;
+            window.clearTimeout(this._holdTimer);
+            this._holdTimer = window.setTimeout(() => {
+                this._held = true;
+                this._run("hold");
+            }, HOLD_MS);
+        };
+        this.pointerEnd = () => {
+            window.clearTimeout(this._holdTimer);
+        };
+        this.click = (ev) => {
+            if (fromButton(ev))
+                return;
+            if (this._held) {
+                this._held = false;
+                return;
+            }
+            if (!this._doubleTapEnabled()) {
+                this._run("tap");
+                return;
+            }
+            if (this._tapTimer !== undefined) {
+                window.clearTimeout(this._tapTimer);
+                this._tapTimer = undefined;
+                this._run("double_tap");
+                return;
+            }
+            this._tapTimer = window.setTimeout(() => {
+                this._tapTimer = undefined;
+                this._run("tap");
+            }, DOUBLE_TAP_MS);
+        };
+        /** A long press shows no context menu once it has become a hold. */
+        this.contextMenu = (ev) => {
+            if (this._held)
+                ev.preventDefault();
+        };
+        this.keyDown = (ev) => {
+            if ((ev.key === "Enter" || ev.key === " ") && !fromButton(ev)) {
+                ev.preventDefault();
+                this._run("tap");
+            }
+        };
+    }
+    cancel() {
+        window.clearTimeout(this._holdTimer);
+        window.clearTimeout(this._tapTimer);
+        this._tapTimer = undefined;
+    }
+}
+function fromButton(ev) {
+    return ev.composedPath().some((el) => el instanceof HTMLButtonElement);
+}
+
 // Reading a helper's status entity: finding it from the device, and what the
 // card says about it. Shared by every layout.
 const DOMAIN = "meihumiditycontrol";
@@ -1107,6 +1190,10 @@ const statusColors = i$3 `
 // entities itself from the device.
 const TICK_MS = 30 * 1000;
 class MeiHumidityControlCard extends i {
+    constructor() {
+        super(...arguments);
+        this._gestures = new GestureHandler((gesture) => this._handleAction(gesture), () => actionFor(this._config ?? {}, "double_tap").action !== "none");
+    }
     static getConfigElement() {
         return document.createElement(`${CARD_TYPE}-editor`);
     }
@@ -1139,6 +1226,7 @@ class MeiHumidityControlCard extends i {
     disconnectedCallback() {
         super.disconnectedCallback();
         window.clearInterval(this._timer);
+        this._gestures.cancel();
     }
     get _statusEntity() {
         return this.hass ? findEntity(this.hass, this._config?.device, "status") : undefined;
@@ -1177,7 +1265,16 @@ class MeiHumidityControlCard extends i {
             call: (control) => this._call(control),
         };
         return b `
-      <ha-card @click=${() => this._moreInfo(id)} tabindex="0">
+      <ha-card
+        tabindex="0"
+        @pointerdown=${this._gestures.pointerDown}
+        @pointerup=${this._gestures.pointerEnd}
+        @pointercancel=${this._gestures.pointerEnd}
+        @pointerleave=${this._gestures.pointerEnd}
+        @click=${this._gestures.click}
+        @contextmenu=${this._gestures.contextMenu}
+        @keydown=${this._gestures.keyDown}
+      >
         ${this._layout.render(names, view, ctx)}
       </ha-card>
     `;
@@ -1188,6 +1285,34 @@ class MeiHumidityControlCard extends i {
     }
     _call(control) {
         this.hass?.callService(control.domain, control.service, { entity_id: control.entityId });
+    }
+    /** Carries out what the card's config sets for `gesture`. History is the
+     * card's own; any other action goes to Home Assistant with the card's config,
+     * its `entity` the Status sensor (what more-info opens). */
+    _handleAction(gesture) {
+        const id = this._statusEntity;
+        if (!this._config || !id)
+            return;
+        const action = actionFor(this._config, gesture);
+        if (action.action === "none")
+            return;
+        if (action.action === HISTORY_ACTION) {
+            this._openHistory(id);
+            return;
+        }
+        const config = { ...this._config, entity: id };
+        for (const g of GESTURES)
+            config[actionKey(g)] = actionFor(this._config, g);
+        this.dispatchEvent(new CustomEvent("hass-action", {
+            detail: { config, action: gesture },
+            bubbles: true,
+            composed: true,
+        }));
+    }
+    /** The History action. Until the history popup exists (#47), it opens the
+     * Status sensor's details. */
+    _openHistory(statusId) {
+        this._moreInfo(statusId);
     }
     _moreInfo(entityId) {
         this.dispatchEvent(new CustomEvent("hass-more-info", {
