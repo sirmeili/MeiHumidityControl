@@ -1,5 +1,4 @@
-![meiHumidityControl](custom_components/meihumiditycontrol/brand/logo@2x.png#gh-light-mode-only)
-![meiHumidityControl](custom_components/meihumiditycontrol/brand/dark_logo@2x.png#gh-dark-mode-only)
+![meiHumidityControl](docs/design/readme-logo.png)
 
 A Home Assistant helper that runs a bathroom vent fan from the bathroom's humidity sensor. It turns the fan on when a shower starts and keeps it running until the room is actually dry. If a room isn't clearing, it tells you.
 
@@ -199,7 +198,7 @@ actions:
 - **Decision logic** lives in `custom_components/meihumiditycontrol/core/`: pure Python with no Home Assistant imports, tested by replaying recorded showers (`tests/`).
 - **The Home Assistant layer** is tested in a Home Assistant test instance (`tests/ha/`).
 - **The card** is TypeScript and Lit in `card/`. It is built into `custom_components/meihumiditycontrol/frontend/`, and the built file is committed. Rebuild it with `npm ci && npm run build` in `card/` after any change.
-- **The icon and logo** Home Assistant shows are PNGs in `custom_components/meihumiditycontrol/brand/`, exported from the SVG sources in [`docs/design/`](docs/design/) and committed. Re-export them with `npm run brand` in `card/` after changing a source.
+- **The icon and logo** Home Assistant shows are PNGs in `custom_components/meihumiditycontrol/brand/`, exported from the SVG sources in [`docs/design/`](docs/design/) and committed, along with the README's logo. Re-export them with `npm run brand` in `card/` after changing a source.
 - **CI** runs the Python tests, hassfest, HACS validation, the card build and the brand export on every push and pull request.
 - **Domain terms** are defined in [`GLOSSARY.md`](GLOSSARY.md). Reference material from the blueprint is in [`docs/reference/`](docs/reference/).
 

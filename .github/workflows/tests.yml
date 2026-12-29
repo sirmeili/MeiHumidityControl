@@ -44,8 +44,8 @@ jobs:
       - run: npm run brand
       - name: Brand images match their source
         run: |
-          git add --intent-to-add -- ../custom_components/meihumiditycontrol/brand/
-          git diff --exit-code --stat -- ../custom_components/meihumiditycontrol/brand/
+          git add --intent-to-add -- ../custom_components/meihumiditycontrol/brand/ ../docs/design/readme-logo.png
+          git diff --exit-code --stat -- ../custom_components/meihumiditycontrol/brand/ ../docs/design/readme-logo.png
 
   hassfest:
     runs-on: ubuntu-latest

@@ -1,6 +1,7 @@
 // Exports the integration's brand images (custom_components/meihumiditycontrol/brand/)
 // from the logo's SVG sources in docs/design/: the icons from mark.svg, the logos
-// from wordmark.svg, light and dark. Run with `npm run brand`.
+// from wordmark.svg, light and dark. It also exports the README's logo,
+// docs/design/readme-logo.png. Run with `npm run brand`.
 //
 // It renders with the Chromium Playwright pins in package-lock.json, so the PNGs
 // come out the same byte for byte; CI re-runs it and fails on any diff.
@@ -25,6 +26,16 @@ const IMAGES = [
   { name: "icon", source: "mark.svg", square: true, shortSide: 256 },
   { name: "logo", source: "wordmark.svg", square: false, shortSide: 128 },
 ];
+// The README's logo, one image for GitHub's and HACS's light and dark themes
+// (HACS shows both of a light/dark pair): the light logo on a white rounded
+// tile, so it reads on either. Sizes are px; the drawing is 192 high.
+const README_LOGO = {
+  file: new URL("readme-logo.png", DESIGN),
+  theme: THEMES[0],
+  height: 192,
+  padding: { block: 56, inline: 72 },
+  radius: 40,
+};
 const SCALES = [
   { suffix: "", factor: 1 },
   { suffix: "@2x", factor: 2 },
@@ -41,44 +52,7 @@ await mkdir(BRAND, { recursive: true });
 for (const theme of THEMES) {
   for (const image of IMAGES) {
     const svg = await readFile(new URL(image.source, DESIGN), "utf8");
-    const [x, y, width, height] = svg.match(/viewBox="([^"]+)"/)[1].split(/\s+/).map(Number);
-
-    // 1. Find the drawing's edges, in viewBox units, from where it paints. The
-    // measuring render has a margin round the viewBox, in case a stroke spills out.
-    const margin = Math.max(width, height) * 0.05;
-    const measuring = {
-      x: x - margin,
-      y: y - margin,
-      width: width + 2 * margin,
-      height: height + 2 * margin,
-    };
-    const measured = await render(
-      svg,
-      theme,
-      measuring,
-      measuring.width * MEASURE_SCALE,
-      measuring.height * MEASURE_SCALE,
-    );
-    const edges = await paintedEdges(measured);
-    let box = {
-      x: measuring.x + edges.left / MEASURE_SCALE,
-      y: measuring.y + edges.top / MEASURE_SCALE,
-      width: (edges.right - edges.left) / MEASURE_SCALE,
-      height: (edges.bottom - edges.top) / MEASURE_SCALE,
-    };
-
-    // 2. Render the trimmed drawing at the export size; an icon is centred on a
-    // square as wide as its longer side. The 1x size is worked out once and the
-    // @2x doubles it, so the two match pixel for pixel.
-    if (image.square) {
-      const side = Math.max(box.width, box.height);
-      box = {
-        x: box.x - (side - box.width) / 2,
-        y: box.y - (side - box.height) / 2,
-        width: side,
-        height: side,
-      };
-    }
+    const box = await trimmedBox(svg, theme, image.square);
     const width1x = image.square
       ? image.shortSide
       : Math.round((image.shortSide * box.width) / box.height);
@@ -92,11 +66,67 @@ for (const theme of THEMES) {
   }
 }
 
+{
+  const svg = await readFile(new URL("wordmark.svg", DESIGN), "utf8");
+  const { theme, height, padding, radius } = README_LOGO;
+  const box = await trimmedBox(svg, theme, false);
+  const width = Math.round((height * box.width) / box.height);
+  const tile = `background:#fff;border-radius:${radius}px;padding:${padding.block}px ${padding.inline}px`;
+  const png = await render(svg, theme, box, width, height, tile);
+  await writeFile(README_LOGO.file, png);
+  console.log(`readme-logo.png: ${width + 2 * padding.inline}x${height + 2 * padding.block}`);
+}
+
 await browser.close();
 
+/** The drawing's painted bounds in `svg`, in viewBox units, as {x, y, width,
+ * height}; when `square`, centred on a square as wide as its longer side. */
+async function trimmedBox(svg, theme, square) {
+  const [x, y, width, height] = svg.match(/viewBox="([^"]+)"/)[1].split(/\s+/).map(Number);
+
+  // 1. Find the drawing's edges, in viewBox units, from where it paints. The
+  // measuring render has a margin round the viewBox, in case a stroke spills out.
+  const margin = Math.max(width, height) * 0.05;
+  const measuring = {
+    x: x - margin,
+    y: y - margin,
+    width: width + 2 * margin,
+    height: height + 2 * margin,
+  };
+  const measured = await render(
+    svg,
+    theme,
+    measuring,
+    measuring.width * MEASURE_SCALE,
+    measuring.height * MEASURE_SCALE,
+  );
+  const edges = await paintedEdges(measured);
+  let box = {
+    x: measuring.x + edges.left / MEASURE_SCALE,
+    y: measuring.y + edges.top / MEASURE_SCALE,
+    width: (edges.right - edges.left) / MEASURE_SCALE,
+    height: (edges.bottom - edges.top) / MEASURE_SCALE,
+  };
+
+  // 2. An icon is centred on a square as wide as its longer side. The caller
+  // works the 1x size out once and the @2x doubles it, so the two match pixel
+  // for pixel.
+  if (square) {
+    const side = Math.max(box.width, box.height);
+    box = {
+      x: box.x - (side - box.width) / 2,
+      y: box.y - (side - box.height) / 2,
+      width: side,
+      height: side,
+    };
+  }
+  return box;
+}
+
 /** A transparent PNG of `svg` drawn with `viewBox` ({x, y, width, height}), `width`
- * by `height` px, in `theme`. */
-async function render(svg, theme, viewBox, width, height) {
+ * by `height` px, in `theme`. With `tile` (CSS for a box round the drawing, such
+ * as a background and padding), the PNG is that box. */
+async function render(svg, theme, viewBox, width, height, tile) {
   const sized = svg
     .replace(/viewBox="[^"]+"/, `viewBox="${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}"`)
     .replace(/ width="[^"]+"/, ` width="${width}"`)
@@ -105,11 +135,14 @@ async function render(svg, theme, viewBox, width, height) {
       "<svg ",
       `<svg style="display:block;color-scheme:${theme.scheme};color:${theme.neutral}" `,
     );
-  await page.setViewportSize({ width: Math.ceil(width), height: Math.ceil(height) });
+  const content = tile ? `<div style="width:fit-content;${tile}">${sized}</div>` : sized;
+  // A tile's box is larger than the drawing; the viewport only needs to hold it.
+  const room = tile ? 2 : 1;
+  await page.setViewportSize({ width: Math.ceil(width * room), height: Math.ceil(height * room) });
   await page.setContent(
-    `<!DOCTYPE html><html><body style="margin:0;background:transparent">${sized}</body></html>`,
+    `<!DOCTYPE html><html><body style="margin:0;background:transparent">${content}</body></html>`,
   );
-  return page.locator("svg").screenshot({ omitBackground: true });
+  return page.locator(tile ? "div" : "svg").screenshot({ omitBackground: true });
 }
 
 /** The bounds of the pixels `png` paints (alpha above 0), in px. */
