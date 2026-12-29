@@ -19,12 +19,15 @@ const THEMES = [
 ];
 
 // Sizes from the home-assistant/brands image spec: icons square, 256 and 512 px;
-// logos landscape, shortest side 128 to 256 px (and 256 to 512 px at @2x).
+// logos landscape, shortest side 128 to 256 px (and 256 to 512 px at @2x). Each
+// entry is the 1x image; its @2x is exactly double it.
 const IMAGES = [
-  { name: "icon.png", source: "mark.svg", square: true, height: 256 },
-  { name: "icon@2x.png", source: "mark.svg", square: true, height: 512 },
-  { name: "logo.png", source: "wordmark.svg", square: false, height: 128 },
-  { name: "logo@2x.png", source: "wordmark.svg", square: false, height: 256 },
+  { name: "icon", source: "mark.svg", square: true, shortSide: 256 },
+  { name: "logo", source: "wordmark.svg", square: false, shortSide: 128 },
+];
+const SCALES = [
+  { suffix: "", factor: 1 },
+  { suffix: "@2x", factor: 2 },
 ];
 
 // The measuring render is this many px per viewBox unit, so the trimmed edges are
@@ -38,56 +41,75 @@ await mkdir(BRAND, { recursive: true });
 for (const theme of THEMES) {
   for (const image of IMAGES) {
     const svg = await readFile(new URL(image.source, DESIGN), "utf8");
-    const viewBox = svg.match(/viewBox="([^"]+)"/)[1].split(/\s+/).map(Number);
+    const [x, y, width, height] = svg.match(/viewBox="([^"]+)"/)[1].split(/\s+/).map(Number);
 
     // 1. Find the drawing's edges, in viewBox units, from where it paints. The
     // measuring render has a margin round the viewBox, in case a stroke spills out.
-    const margin = Math.max(viewBox[2], viewBox[3]) * 0.05;
-    const [vx, vy, vw, vh] = [
-      viewBox[0] - margin,
-      viewBox[1] - margin,
-      viewBox[2] + 2 * margin,
-      viewBox[3] + 2 * margin,
-    ];
-    const measured = await render(svg, theme, [vx, vy, vw, vh], vw * MEASURE_SCALE, vh * MEASURE_SCALE);
+    const margin = Math.max(width, height) * 0.05;
+    const measuring = {
+      x: x - margin,
+      y: y - margin,
+      width: width + 2 * margin,
+      height: height + 2 * margin,
+    };
+    const measured = await render(
+      svg,
+      theme,
+      measuring,
+      measuring.width * MEASURE_SCALE,
+      measuring.height * MEASURE_SCALE,
+    );
     const edges = await paintedEdges(measured);
-    let box = [
-      vx + edges.left / MEASURE_SCALE,
-      vy + edges.top / MEASURE_SCALE,
-      (edges.right - edges.left) / MEASURE_SCALE,
-      (edges.bottom - edges.top) / MEASURE_SCALE,
-    ];
+    let box = {
+      x: measuring.x + edges.left / MEASURE_SCALE,
+      y: measuring.y + edges.top / MEASURE_SCALE,
+      width: (edges.right - edges.left) / MEASURE_SCALE,
+      height: (edges.bottom - edges.top) / MEASURE_SCALE,
+    };
 
     // 2. Render the trimmed drawing at the export size; an icon is centred on a
-    // square as wide as its longer side.
+    // square as wide as its longer side. The 1x size is worked out once and the
+    // @2x doubles it, so the two match pixel for pixel.
     if (image.square) {
-      const side = Math.max(box[2], box[3]);
-      box = [box[0] - (side - box[2]) / 2, box[1] - (side - box[3]) / 2, side, side];
+      const side = Math.max(box.width, box.height);
+      box = {
+        x: box.x - (side - box.width) / 2,
+        y: box.y - (side - box.height) / 2,
+        width: side,
+        height: side,
+      };
     }
-    const width = image.square ? image.height : Math.round((image.height * box[2]) / box[3]);
-    const png = await render(svg, theme, box, width, image.height);
-    await writeFile(new URL(theme.prefix + image.name, BRAND), png);
-    console.log(`${theme.prefix + image.name}: ${width}x${image.height}`);
+    const width1x = image.square
+      ? image.shortSide
+      : Math.round((image.shortSide * box.width) / box.height);
+    for (const scale of SCALES) {
+      const name = `${theme.prefix}${image.name}${scale.suffix}.png`;
+      const [pngWidth, pngHeight] = [width1x * scale.factor, image.shortSide * scale.factor];
+      const png = await render(svg, theme, box, pngWidth, pngHeight);
+      await writeFile(new URL(name, BRAND), png);
+      console.log(`${name}: ${pngWidth}x${pngHeight}`);
+    }
   }
 }
 
 await browser.close();
 
-/** A transparent PNG of `svg` drawn with `viewBox`, `width` by `height` px, in `theme`. */
+/** A transparent PNG of `svg` drawn with `viewBox` ({x, y, width, height}), `width`
+ * by `height` px, in `theme`. */
 async function render(svg, theme, viewBox, width, height) {
   const sized = svg
-    .replace(/viewBox="[^"]+"/, `viewBox="${viewBox.join(" ")}"`)
+    .replace(/viewBox="[^"]+"/, `viewBox="${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}"`)
     .replace(/ width="[^"]+"/, ` width="${width}"`)
     .replace(/ height="[^"]+"/, ` height="${height}"`)
     .replace(
       "<svg ",
-      `<svg preserveAspectRatio="xMidYMid meet" style="display:block;color-scheme:${theme.scheme};color:${theme.neutral}" `,
+      `<svg style="display:block;color-scheme:${theme.scheme};color:${theme.neutral}" `,
     );
   await page.setViewportSize({ width: Math.ceil(width), height: Math.ceil(height) });
   await page.setContent(
     `<!DOCTYPE html><html><body style="margin:0;background:transparent">${sized}</body></html>`,
   );
-  return page.locator("svg").screenshot({ omitBackground: true, animations: "disabled" });
+  return page.locator("svg").screenshot({ omitBackground: true });
 }
 
 /** The bounds of the pixels `png` paints (alpha above 0), in px. */

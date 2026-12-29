@@ -14,6 +14,8 @@ from .conftest import DOMAIN, add_helper, set_humidity
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
+BRAND_DIR = Path(__file__).parents[2] / "custom_components/meihumiditycontrol/brand"
+
 # Sizes from the home-assistant/brands image spec: icons square, logos
 # landscape with the shortest side in range.
 ICONS = {"icon.png": 256, "icon@2x.png": 512, "dark_icon.png": 256, "dark_icon@2x.png": 512}
@@ -79,3 +81,16 @@ async def test_each_image_is_its_own_not_a_fallback(served: dict[str, bytes]) ->
     """HA falls back to another image (dark_icon.png to icon.png, say) when one is
     missing, so a missing or misnamed image shows up as a repeat."""
     assert len(set(served.values())) == len(served)
+
+
+async def test_each_image_is_the_committed_file(served: dict[str, bytes]) -> None:
+    for image, data in served.items():
+        assert data == (BRAND_DIR / image).read_bytes(), image
+
+
+async def test_each_2x_image_is_double_its_1x(served: dict[str, bytes]) -> None:
+    for image in served:
+        if "@2x" not in image:
+            continue
+        width, height = png_size(served[image.replace("@2x", "")])
+        assert png_size(served[image]) == (2 * width, 2 * height), image
