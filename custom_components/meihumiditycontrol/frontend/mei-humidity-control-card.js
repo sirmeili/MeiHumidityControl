@@ -146,6 +146,16 @@ function time$1(value) {
 function number$1(value) {
     return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
+/** A text attribute of the Status sensor (e.g. an entity id), or undefined if
+ * it is missing or empty. */
+function attrString(view, name) {
+    const v = view.attributes[name];
+    return typeof v === "string" && v ? v : undefined;
+}
+/** A number attribute of the Status sensor, or undefined if it isn't one. */
+function attrNumber(view, name) {
+    return number$1(view.attributes[name]);
+}
 /** "7 min", "1 h 32 min". */
 function minutes(ms) {
     const total = Math.max(0, Math.round(ms / 60000));
@@ -722,6 +732,52 @@ class Series {
         this.points = this.points.slice(first);
     }
 }
+/** The bathroom humidity and reference series for a window: the history read
+ * once, then live readings. Make a new one when the sensors change. */
+class HumidityReadings {
+    constructor(humidityId, referenceId) {
+        this.humidityId = humidityId;
+        this.referenceId = referenceId;
+        this.humidity = new Series();
+        this.reference = new Series();
+    }
+    /** Whether these are the readings for these sensors. */
+    isFor(humidityId, referenceId) {
+        return humidityId === this.humidityId && referenceId === this.referenceId;
+    }
+    /** Reads the sensors' history from `from` to `to`. Resolves true once read;
+     * false without a recorder or access, when the series fill from live
+     * readings instead. */
+    async read(hass, from, to) {
+        const ids = [this.humidityId, this.referenceId].filter((id) => !!id);
+        if (!ids.length)
+            return false;
+        try {
+            const history = await readHistory(hass, ids, from, to);
+            if (this.humidityId)
+                this.humidity.set(history[this.humidityId]);
+            if (this.referenceId)
+                this.reference.set(history[this.referenceId]);
+            return true;
+        }
+        catch (err) {
+            console.warn("mei-humidity-control-card: could not read history", err);
+            return false;
+        }
+    }
+    /** Appends the sensors' live states, if newer. */
+    push(hass) {
+        if (this.humidityId)
+            this.humidity.push(hass, this.humidityId);
+        if (this.referenceId)
+            this.reference.push(hass, this.referenceId);
+    }
+    /** Drops readings before `from`, as `Series.trim`. */
+    trim(from) {
+        this.humidity.trim(from);
+        this.reference.trim(from);
+    }
+}
 /** Lays out the humidity chart for a time window. Style it with
  * `humidityChartStyles`. */
 function humidityChart(input) {
@@ -806,60 +862,37 @@ const WINDOW_MS$1 = GRAPH_MINUTES * 60 * 1000;
 /** The graph's drawing box; the SVG stretches it to the card's width. */
 const W$1 = 240;
 const H$1 = 64;
-function attr(view, name, kind) {
-    const v = view.attributes[name];
-    return typeof v === kind ? v : undefined;
-}
 class MeiHumidityControlGraph extends i {
     constructor() {
         super(...arguments);
         /** The card's title and what it calls the reference. */
         this.names = { title: "" };
-        this._humidity = new Series();
-        this._reference = new Series();
+        this._readings = new HumidityReadings();
     }
     get _ids() {
         if (!this.view)
             return [undefined, undefined];
-        return [
-            attr(this.view, "humidity_sensor", "string"),
-            attr(this.view, "reference_sensor", "string"),
-        ];
+        return [attrString(this.view, "humidity_sensor"), attrString(this.view, "reference_sensor")];
     }
     willUpdate(changed) {
         if (!this.hass || !changed.has("hass") && !changed.has("view"))
             return;
         const [humidity, reference] = this._ids;
-        const key = `${humidity ?? ""}|${reference ?? ""}`;
-        if (key !== this._readFor) {
-            this._readFor = key;
-            this._humidity = new Series();
-            this._reference = new Series();
-            void this._readHistory(key, humidity, reference);
+        if (!this._readings.isFor(humidity, reference)) {
+            this._readings = new HumidityReadings(humidity, reference);
+            void this._readHistory(this._readings);
         }
-        if (humidity)
-            this._humidity.push(this.hass, humidity);
-        if (reference)
-            this._reference.push(this.hass, reference);
+        this._readings.push(this.hass);
     }
-    async _readHistory(key, humidity, reference) {
-        const ids = [humidity, reference].filter((id) => !!id);
-        if (!ids.length || !this.hass)
+    /** Reads the hour's history once per pair of sensors. Without a recorder the
+     * graph fills from live states instead. */
+    async _readHistory(readings) {
+        if (!this.hass)
             return;
         const now = Date.now();
-        try {
-            const history = await readHistory(this.hass, ids, now - WINDOW_MS$1, now);
-            if (key !== this._readFor)
-                return; // the sensors changed meanwhile
-            if (humidity)
-                this._humidity.set(history[humidity]);
-            if (reference)
-                this._reference.set(history[reference]);
+        // Drawn only if the sensors haven't changed meanwhile.
+        if (await readings.read(this.hass, now - WINDOW_MS$1, now) && readings === this._readings) {
             this.requestUpdate();
-        }
-        catch (err) {
-            // No recorder, or no access: the graph fills from live states instead.
-            console.warn("mei-humidity-control-card: could not read history", err);
         }
     }
     render() {
@@ -868,20 +901,19 @@ class MeiHumidityControlGraph extends i {
             return A;
         const now = Date.now();
         const from = now - WINDOW_MS$1;
-        this._humidity.trim(from);
-        this._reference.trim(from);
+        this._readings.trim(from);
         const [humidityId] = this._ids;
         const sensorNow = humidityId ? number(this.hass.states[humidityId]?.state) : undefined;
         const humidity = view.greyedBecause === "humidity unavailable" ? undefined : (view.humidity ?? sensorNow);
-        const stop = view.running ? attr(view, "stop_target", "number") : undefined;
+        const stop = view.running ? attrNumber(view, "stop_target") : undefined;
         const startedAt = view.running ? time(view.attributes.started_at) : undefined;
         const chart = humidityChart({
             from,
             to: now,
             width: W$1,
             height: H$1,
-            humidity: this._humidity.points,
-            reference: this._reference.points,
+            humidity: this._readings.humidity.points,
+            reference: this._readings.reference.points,
             referencePaused: view.referencePaused,
             stop,
             include: humidity === undefined ? [] : [humidity],
@@ -894,7 +926,7 @@ class MeiHumidityControlGraph extends i {
             ? `${view.label} · ${minutes(now - startedAt)}`
             : view.label;
         return b `
-      <div class="graph" title=${attr(view, "last_decision", "string") ?? ""}>
+      <div class="graph" title=${attrString(view, "last_decision") ?? ""}>
         <div class="head">
           <div class="who">
             <div class="name">${this.names.title}</div>
@@ -939,10 +971,10 @@ class MeiHumidityControlGraph extends i {
             return PAUSED_NOTE;
         if (view.value === "manual" || view.value === "not_clearing")
             return view.timeText ?? "";
-        const peak = attr(view, "peak_humidity", "number");
+        const peak = attrNumber(view, "peak_humidity");
         if (view.running && peak !== undefined)
             return `peak ${Math.round(peak)}%`;
-        const reference = attr(view, "reference_humidity", "number");
+        const reference = attrNumber(view, "reference_humidity");
         if (reference !== undefined && humidity !== undefined && referenceName) {
             const gap = Math.round(humidity - reference);
             return `${gap >= 0 ? "+" : ""}${gap} vs ${referenceName}`;
@@ -1331,14 +1363,6 @@ const MARK_HOURS = 3;
 /** Humidity grid lines, every this many percent. */
 const GRID_STEP = 10;
 const TICK_MS$1 = 30 * 1000;
-function sensor(view, name) {
-    const v = view.attributes[name];
-    return typeof v === "string" && v ? v : undefined;
-}
-function attrNumber(view, name) {
-    const v = view.attributes[name];
-    return typeof v === "number" && Number.isFinite(v) ? v : undefined;
-}
 const RUN_KIND_LABELS = {
     shower: "Shower run",
     humid: "Humid run",
@@ -1465,19 +1489,18 @@ function openHistory(from, params) {
 class MeiHumidityControlHistory extends i {
     constructor() {
         super(...arguments);
-        this._humidity = new Series();
-        this._reference = new Series();
-        /** Counts openings, so a history read for an earlier one is dropped. */
-        this._opening = 0;
+        this._readings = new HumidityReadings();
     }
     /** Called by Home Assistant's dialog manager. */
     async showDialog(params) {
         this._params = params;
         this._hoverT = undefined;
         this._pointed = undefined;
-        this._humidity = new Series();
-        this._reference = new Series();
-        void this._readHistory(++this._opening);
+        const view = this._view;
+        this._readings = view
+            ? new HumidityReadings(attrString(view, "humidity_sensor"), attrString(view, "reference_sensor"))
+            : new HumidityReadings();
+        void this._readHistory(this._readings);
         window.clearInterval(this._timer);
         // "now" and the running run's minutes move on without a state change.
         this._timer = window.setInterval(() => this.requestUpdate(), TICK_MS$1);
@@ -1502,41 +1525,18 @@ class MeiHumidityControlHistory extends i {
     }
     /** Reads the day's history once, on opening. Without a recorder the graph
      * fills from live readings instead. */
-    async _readHistory(opening) {
-        const view = this._view;
-        if (!view || !this.hass)
-            return;
-        const humidity = sensor(view, "humidity_sensor");
-        const reference = sensor(view, "reference_sensor");
-        const ids = [humidity, reference].filter((id) => !!id);
-        if (!ids.length)
+    async _readHistory(readings) {
+        if (!this.hass)
             return;
         const now = Date.now();
-        try {
-            const history = await readHistory(this.hass, ids, now - WINDOW_MS, now);
-            if (opening !== this._opening)
-                return;
-            if (humidity)
-                this._humidity.set(history[humidity]);
-            if (reference)
-                this._reference.set(history[reference]);
+        // Drawn only if the popup hasn't been opened again meanwhile.
+        if (await readings.read(this.hass, now - WINDOW_MS, now) && readings === this._readings) {
             this.requestUpdate();
-        }
-        catch (err) {
-            // No recorder, or no access: the graph fills from live readings instead.
-            console.warn("mei-humidity-control-card: could not read history", err);
         }
     }
     willUpdate() {
-        const view = this._view;
-        if (!view || !this.hass)
-            return;
-        const humidity = sensor(view, "humidity_sensor");
-        const reference = sensor(view, "reference_sensor");
-        if (humidity)
-            this._humidity.push(this.hass, humidity);
-        if (reference)
-            this._reference.push(this.hass, reference);
+        if (this.hass)
+            this._readings.push(this.hass);
     }
     _closed() {
         this._params = undefined;
@@ -1580,8 +1580,7 @@ class MeiHumidityControlHistory extends i {
         const names = cardNames(this.hass, this._params.settings, view);
         const now = Date.now();
         const from = now - WINDOW_MS;
-        this._humidity.trim(from);
-        this._reference.trim(from);
+        this._readings.trim(from);
         const running = runningRun(view);
         const runs = [...loggedRuns(view), ...(running ? [running] : [])];
         // Hands-off stretches, cut to the window (one may have begun days ago).
@@ -1595,8 +1594,8 @@ class MeiHumidityControlHistory extends i {
             to: now,
             width: W,
             height: H,
-            humidity: this._humidity.points,
-            reference: this._reference.points,
+            humidity: this._readings.humidity.points,
+            reference: this._readings.reference.points,
             referencePaused: view.referencePaused,
             stop,
             stopFrom: running?.start,
@@ -1753,8 +1752,8 @@ class MeiHumidityControlHistory extends i {
         const t = this._hoverT;
         if (t === undefined)
             return A;
-        const humidity = readingAt(this._humidity.points, t);
-        const reference = names.reference ? readingAt(this._reference.points, t) : null;
+        const humidity = readingAt(this._readings.humidity.points, t);
+        const reference = names.reference ? readingAt(this._readings.reference.points, t) : null;
         const run = runs.find((r) => t >= r.start && t <= (r.end ?? now));
         const left = ((t - (now - WINDOW_MS)) / WINDOW_MS) * 100;
         return b `<div

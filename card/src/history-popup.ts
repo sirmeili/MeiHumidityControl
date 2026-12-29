@@ -14,13 +14,12 @@ import type { HomeAssistant } from "./hass";
 import {
   humidityChart,
   humidityChartStyles,
-  readHistory,
-  Series,
+  HumidityReadings,
   time,
   type Reading,
 } from "./humidity-chart";
 import { cardNames, type CardNames, type CardNameSettings } from "./names";
-import { minutes, readStatus, type StatusView } from "./status";
+import { attrNumber, attrString, minutes, readStatus, type StatusView } from "./status";
 import { statusColors } from "./styles";
 
 export const HISTORY_DIALOG = "mei-humidity-control-history";
@@ -37,16 +36,6 @@ const MARK_HOURS = 3;
 /** Humidity grid lines, every this many percent. */
 const GRID_STEP = 10;
 const TICK_MS = 30 * 1000;
-
-function sensor(view: StatusView, name: string): string | undefined {
-  const v = view.attributes[name];
-  return typeof v === "string" && v ? v : undefined;
-}
-
-function attrNumber(view: StatusView, name: string): number | undefined {
-  const v = view.attributes[name];
-  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
-}
 
 /** A run's kind, as the run log names it. */
 export type RunKind = "shower" | "humid" | "manual";
@@ -227,10 +216,7 @@ class MeiHumidityControlHistory extends LitElement {
   private _hoverT?: number;
   /** The run whose row the pointer is over, if it is. */
   private _pointed?: PopupRun;
-  private _humidity = new Series();
-  private _reference = new Series();
-  /** Counts openings, so a history read for an earlier one is dropped. */
-  private _opening = 0;
+  private _readings = new HumidityReadings();
   private _timer?: number;
 
   /** Called by Home Assistant's dialog manager. */
@@ -238,9 +224,11 @@ class MeiHumidityControlHistory extends LitElement {
     this._params = params;
     this._hoverT = undefined;
     this._pointed = undefined;
-    this._humidity = new Series();
-    this._reference = new Series();
-    void this._readHistory(++this._opening);
+    const view = this._view;
+    this._readings = view
+      ? new HumidityReadings(attrString(view, "humidity_sensor"), attrString(view, "reference_sensor"))
+      : new HumidityReadings();
+    void this._readHistory(this._readings);
     window.clearInterval(this._timer);
     // "now" and the running run's minutes move on without a state change.
     this._timer = window.setInterval(() => this.requestUpdate(), TICK_MS);
@@ -267,33 +255,17 @@ class MeiHumidityControlHistory extends LitElement {
 
   /** Reads the day's history once, on opening. Without a recorder the graph
    * fills from live readings instead. */
-  private async _readHistory(opening: number) {
-    const view = this._view;
-    if (!view || !this.hass) return;
-    const humidity = sensor(view, "humidity_sensor");
-    const reference = sensor(view, "reference_sensor");
-    const ids = [humidity, reference].filter((id): id is string => !!id);
-    if (!ids.length) return;
+  private async _readHistory(readings: HumidityReadings) {
+    if (!this.hass) return;
     const now = Date.now();
-    try {
-      const history = await readHistory(this.hass, ids, now - WINDOW_MS, now);
-      if (opening !== this._opening) return;
-      if (humidity) this._humidity.set(history[humidity]);
-      if (reference) this._reference.set(history[reference]);
+    // Drawn only if the popup hasn't been opened again meanwhile.
+    if (await readings.read(this.hass, now - WINDOW_MS, now) && readings === this._readings) {
       this.requestUpdate();
-    } catch (err) {
-      // No recorder, or no access: the graph fills from live readings instead.
-      console.warn("mei-humidity-control-card: could not read history", err);
     }
   }
 
   protected willUpdate() {
-    const view = this._view;
-    if (!view || !this.hass) return;
-    const humidity = sensor(view, "humidity_sensor");
-    const reference = sensor(view, "reference_sensor");
-    if (humidity) this._humidity.push(this.hass, humidity);
-    if (reference) this._reference.push(this.hass, reference);
+    if (this.hass) this._readings.push(this.hass);
   }
 
   private _closed() {
@@ -344,8 +316,7 @@ class MeiHumidityControlHistory extends LitElement {
     const names = cardNames(this.hass, this._params.settings, view);
     const now = Date.now();
     const from = now - WINDOW_MS;
-    this._humidity.trim(from);
-    this._reference.trim(from);
+    this._readings.trim(from);
 
     const running = runningRun(view);
     const runs = [...loggedRuns(view), ...(running ? [running] : [])];
@@ -361,8 +332,8 @@ class MeiHumidityControlHistory extends LitElement {
       to: now,
       width: W,
       height: H,
-      humidity: this._humidity.points,
-      reference: this._reference.points,
+      humidity: this._readings.humidity.points,
+      reference: this._readings.reference.points,
       referencePaused: view.referencePaused,
       stop,
       stopFrom: running?.start,
@@ -529,8 +500,8 @@ class MeiHumidityControlHistory extends LitElement {
   private _tooltip(names: CardNames, runs: PopupRun[], now: number) {
     const t = this._hoverT;
     if (t === undefined) return nothing;
-    const humidity = readingAt(this._humidity.points, t);
-    const reference = names.reference ? readingAt(this._reference.points, t) : null;
+    const humidity = readingAt(this._readings.humidity.points, t);
+    const reference = names.reference ? readingAt(this._readings.reference.points, t) : null;
     const run = runs.find((r) => t >= r.start && t <= (r.end ?? now));
     const left = ((t - (now - WINDOW_MS)) / WINDOW_MS) * 100;
     return html`<div

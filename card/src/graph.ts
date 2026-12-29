@@ -5,20 +5,22 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 
 import type { HomeAssistant } from "./hass";
-import { humidityChart, humidityChartStyles, number, readHistory, Series, time } from "./humidity-chart";
+import { humidityChart, humidityChartStyles, HumidityReadings, number, time } from "./humidity-chart";
 import type { CardNames } from "./names";
-import { minutes, PAUSED_NOTE, referencePausedByText, type StatusView } from "./status";
+import {
+  attrNumber,
+  attrString,
+  minutes,
+  PAUSED_NOTE,
+  referencePausedByText,
+  type StatusView,
+} from "./status";
 
 export const GRAPH_MINUTES = 60;
 const WINDOW_MS = GRAPH_MINUTES * 60 * 1000;
 /** The graph's drawing box; the SVG stretches it to the card's width. */
 const W = 240;
 const H = 64;
-
-function attr<T>(view: StatusView, name: string, kind: "string" | "number"): T | undefined {
-  const v = view.attributes[name];
-  return typeof v === kind ? (v as T) : undefined;
-}
 
 class MeiHumidityControlGraph extends LitElement {
   static properties = {
@@ -32,46 +34,31 @@ class MeiHumidityControlGraph extends LitElement {
   /** The card's title and what it calls the reference. */
   names: CardNames = { title: "" };
 
-  private _humidity = new Series();
-  private _reference = new Series();
-  /** "humidity|reference" the history was read for. */
-  private _readFor?: string;
+  private _readings = new HumidityReadings();
 
   private get _ids(): [string | undefined, string | undefined] {
     if (!this.view) return [undefined, undefined];
-    return [
-      attr<string>(this.view, "humidity_sensor", "string"),
-      attr<string>(this.view, "reference_sensor", "string"),
-    ];
+    return [attrString(this.view, "humidity_sensor"), attrString(this.view, "reference_sensor")];
   }
 
   protected willUpdate(changed: PropertyValues) {
     if (!this.hass || !changed.has("hass") && !changed.has("view")) return;
     const [humidity, reference] = this._ids;
-    const key = `${humidity ?? ""}|${reference ?? ""}`;
-    if (key !== this._readFor) {
-      this._readFor = key;
-      this._humidity = new Series();
-      this._reference = new Series();
-      void this._readHistory(key, humidity, reference);
+    if (!this._readings.isFor(humidity, reference)) {
+      this._readings = new HumidityReadings(humidity, reference);
+      void this._readHistory(this._readings);
     }
-    if (humidity) this._humidity.push(this.hass, humidity);
-    if (reference) this._reference.push(this.hass, reference);
+    this._readings.push(this.hass);
   }
 
-  private async _readHistory(key: string, humidity?: string, reference?: string) {
-    const ids = [humidity, reference].filter((id): id is string => !!id);
-    if (!ids.length || !this.hass) return;
+  /** Reads the hour's history once per pair of sensors. Without a recorder the
+   * graph fills from live states instead. */
+  private async _readHistory(readings: HumidityReadings) {
+    if (!this.hass) return;
     const now = Date.now();
-    try {
-      const history = await readHistory(this.hass, ids, now - WINDOW_MS, now);
-      if (key !== this._readFor) return; // the sensors changed meanwhile
-      if (humidity) this._humidity.set(history[humidity]);
-      if (reference) this._reference.set(history[reference]);
+    // Drawn only if the sensors haven't changed meanwhile.
+    if (await readings.read(this.hass, now - WINDOW_MS, now) && readings === this._readings) {
       this.requestUpdate();
-    } catch (err) {
-      // No recorder, or no access: the graph fills from live states instead.
-      console.warn("mei-humidity-control-card: could not read history", err);
     }
   }
 
@@ -80,13 +67,12 @@ class MeiHumidityControlGraph extends LitElement {
     if (!view || !this.hass) return nothing;
     const now = Date.now();
     const from = now - WINDOW_MS;
-    this._humidity.trim(from);
-    this._reference.trim(from);
+    this._readings.trim(from);
 
     const [humidityId] = this._ids;
     const sensorNow = humidityId ? number(this.hass.states[humidityId]?.state) : undefined;
     const humidity = view.greyedBecause === "humidity unavailable" ? undefined : (view.humidity ?? sensorNow);
-    const stop = view.running ? attr<number>(view, "stop_target", "number") : undefined;
+    const stop = view.running ? attrNumber(view, "stop_target") : undefined;
     const startedAt = view.running ? time(view.attributes.started_at) : undefined;
 
     const chart = humidityChart({
@@ -94,8 +80,8 @@ class MeiHumidityControlGraph extends LitElement {
       to: now,
       width: W,
       height: H,
-      humidity: this._humidity.points,
-      reference: this._reference.points,
+      humidity: this._readings.humidity.points,
+      reference: this._readings.reference.points,
       referencePaused: view.referencePaused,
       stop,
       include: humidity === undefined ? [] : [humidity],
@@ -111,7 +97,7 @@ class MeiHumidityControlGraph extends LitElement {
       : view.label;
 
     return html`
-      <div class="graph" title=${attr<string>(view, "last_decision", "string") ?? ""}>
+      <div class="graph" title=${attrString(view, "last_decision") ?? ""}>
         <div class="head">
           <div class="who">
             <div class="name">${this.names.title}</div>
@@ -154,9 +140,9 @@ class MeiHumidityControlGraph extends LitElement {
     if (view.greyedBecause) return view.greyedBecause;
     if (view.referencePaused) return PAUSED_NOTE;
     if (view.value === "manual" || view.value === "not_clearing") return view.timeText ?? "";
-    const peak = attr<number>(view, "peak_humidity", "number");
+    const peak = attrNumber(view, "peak_humidity");
     if (view.running && peak !== undefined) return `peak ${Math.round(peak)}%`;
-    const reference = attr<number>(view, "reference_humidity", "number");
+    const reference = attrNumber(view, "reference_humidity");
     if (reference !== undefined && humidity !== undefined && referenceName) {
       const gap = Math.round(humidity - reference);
       return `${gap >= 0 ? "+" : ""}${gap} vs ${referenceName}`;

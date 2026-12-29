@@ -98,6 +98,52 @@ export class Series {
   }
 }
 
+/** The bathroom humidity and reference series for a window: the history read
+ * once, then live readings. Make a new one when the sensors change. */
+export class HumidityReadings {
+  readonly humidity = new Series();
+  readonly reference = new Series();
+
+  constructor(
+    readonly humidityId?: string,
+    readonly referenceId?: string,
+  ) {}
+
+  /** Whether these are the readings for these sensors. */
+  isFor(humidityId?: string, referenceId?: string): boolean {
+    return humidityId === this.humidityId && referenceId === this.referenceId;
+  }
+
+  /** Reads the sensors' history from `from` to `to`. Resolves true once read;
+   * false without a recorder or access, when the series fill from live
+   * readings instead. */
+  async read(hass: HomeAssistant, from: number, to: number): Promise<boolean> {
+    const ids = [this.humidityId, this.referenceId].filter((id): id is string => !!id);
+    if (!ids.length) return false;
+    try {
+      const history = await readHistory(hass, ids, from, to);
+      if (this.humidityId) this.humidity.set(history[this.humidityId]);
+      if (this.referenceId) this.reference.set(history[this.referenceId]);
+      return true;
+    } catch (err) {
+      console.warn("mei-humidity-control-card: could not read history", err);
+      return false;
+    }
+  }
+
+  /** Appends the sensors' live states, if newer. */
+  push(hass: HomeAssistant) {
+    if (this.humidityId) this.humidity.push(hass, this.humidityId);
+    if (this.referenceId) this.reference.push(hass, this.referenceId);
+  }
+
+  /** Drops readings before `from`, as `Series.trim`. */
+  trim(from: number) {
+    this.humidity.trim(from);
+    this.reference.trim(from);
+  }
+}
+
 export interface HumidityChartInput {
   /** The time window drawn, in milliseconds; `to` is usually now. */
   from: number;

@@ -73,6 +73,18 @@ function number(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
+/** A text attribute of the Status sensor (e.g. an entity id), or undefined if
+ * it is missing or empty. */
+export function attrString(view: StatusView, name: string): string | undefined {
+  const v = view.attributes[name];
+  return typeof v === "string" && v ? v : undefined;
+}
+
+/** A number attribute of the Status sensor, or undefined if it isn't one. */
+export function attrNumber(view: StatusView, name: string): number | undefined {
+  return number(view.attributes[name]);
+}
+
 /** "7 min", "1 h 32 min". */
 export function minutes(ms: number): string {
   const total = Math.max(0, Math.round(ms / 60000));
