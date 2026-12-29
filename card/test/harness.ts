@@ -22,12 +22,17 @@ export interface HelperOptions {
   attributes?: Record<string, unknown>;
   /** The reference sensor's friendly name; undefined leaves it without one. */
   referenceFriendlyName?: string;
+  /** Gives the device its Run, Stop and +15 min buttons, so the Gauge layout
+   * shows controls. */
+  buttons?: boolean;
+  /** When the states were last updated; the real time by default. */
+  now?: number;
 }
 
 /** A fake `hass` as plain data; the mount helpers add `callService` and `callWS`
  * in the page. */
 export function helperHass(options: HelperOptions = {}) {
-  const now = new Date().toISOString();
+  const now = new Date(options.now ?? Date.now()).toISOString();
   const attributes: Record<string, unknown> = {
     humidity: 59,
     humidity_available: true,
@@ -63,16 +68,25 @@ export function helperHass(options: HelperOptions = {}) {
         : { friendly_name: options.referenceFriendlyName },
     );
   }
+  const entity = (entity_id: string, translation_key: string) => ({
+    entity_id,
+    device_id: DEVICE_ID,
+    platform: "meihumiditycontrol",
+    translation_key,
+  });
+  const entities: Record<string, ReturnType<typeof entity>> = {
+    [STATUS_ID]: entity(STATUS_ID, "status"),
+  };
+  if (options.buttons) {
+    for (const key of ["run", "stop", "extend"]) {
+      const id = `button.bath_fan_${key}`;
+      entities[id] = entity(id, key);
+      states[id] = state(id, "unknown");
+    }
+  }
   return {
     states,
-    entities: {
-      [STATUS_ID]: {
-        entity_id: STATUS_ID,
-        device_id: DEVICE_ID,
-        platform: "meihumiditycontrol",
-        translation_key: "status",
-      },
-    },
+    entities,
     devices: {
       [DEVICE_ID]: {
         id: DEVICE_ID,
@@ -95,21 +109,107 @@ async function loadBundle(page: Page) {
   await page.waitForFunction(() => !!customElements.get("mei-humidity-control-card"));
 }
 
+/** One state in a stubbed history reply: `s` the state, `lu` epoch seconds. */
+export interface HistoryState {
+  s: string;
+  lu: number;
+}
+
+/** A stubbed answer to the recorder's history call: states per entity, or
+ * "fail" for a recorder that can't be read. */
+export type HistoryReply = Record<string, HistoryState[]> | "fail";
+
+/** A sensor's history as Home Assistant answers it: `[minutes ago, value]`
+ * pairs before `now`, null for unavailable. */
+export function historyOf(now: number, readings: [number, number | null][]): HistoryState[] {
+  return readings.map(([ago, v]) => ({
+    s: v === null ? "unavailable" : String(v),
+    lu: (now - ago * 60_000) / 1000,
+  }));
+}
+
+export interface MountOptions {
+  /** What the recorder's history call answers; empty history by default. */
+  history?: HistoryReply;
+}
+
 /** Loads the bundle, creates the card, calls `setConfig` and gives it `hass`.
- * The graph's history call answers with empty history. */
-export async function mountCard(page: Page, config: Record<string, unknown>, hass: HassData) {
+ * The history call answers with `options.history` (empty by default) and is
+ * recorded for `historyCalls`. A stand-in for Home Assistant's dialog manager
+ * opens the dialogs the card asks for with `show-dialog`, as Home Assistant
+ * does: it creates the dialog element once, gives it `hass` and calls
+ * `showDialog`. */
+export async function mountCard(
+  page: Page,
+  config: Record<string, unknown>,
+  hass: HassData,
+  options: MountOptions = {},
+) {
   await page.goto("about:blank");
   await loadBundle(page);
   await page.evaluate(
-    ({ config, hass }) => {
+    ({ config, hass, history }) => {
+      const w = window as any;
+      w.__historyCalls = [];
+      const callWS = async (msg: Record<string, unknown>) => {
+        if (msg.type !== "history/history_during_period") return {};
+        w.__historyCalls.push(msg);
+        if (history === "fail") throw new Error("Unknown command.");
+        return history ?? {};
+      };
+      w.__callWS = callWS;
+      const dialogs: Record<string, any> = {};
+      document.addEventListener("show-dialog", async (e) => {
+        const { dialogTag, dialogImport, dialogParams } = (e as CustomEvent).detail;
+        if (!dialogs[dialogTag]) {
+          await dialogImport();
+          dialogs[dialogTag] = document.createElement(dialogTag);
+          document.body.append(dialogs[dialogTag]);
+        }
+        const dialog = dialogs[dialogTag];
+        dialog.hass = (document.querySelector("mei-humidity-control-card") as any).hass;
+        await dialog.showDialog(dialogParams);
+      });
+      w.__dialogs = dialogs;
+      w.__dialogsClosed = [];
+      document.addEventListener("dialog-closed", (e) =>
+        w.__dialogsClosed.push((e as CustomEvent).detail.dialog),
+      );
       const card = document.createElement("mei-humidity-control-card") as any;
       card.setConfig(config);
-      card.hass = { ...hass, callService: async () => undefined, callWS: async () => ({}) };
+      card.hass = { ...hass, callService: async () => undefined, callWS };
       document.body.append(card);
     },
-    { config, hass },
+    { config, hass, history: options.history },
   );
   return page.locator("mei-humidity-control-card");
+}
+
+/** The history calls the card has made, as sent. */
+export async function historyCalls(page: Page): Promise<Record<string, unknown>[]> {
+  return page.evaluate(() => (window as any).__historyCalls);
+}
+
+/** A new live reading: sets `entityId`'s state, updated now, and gives the new
+ * `hass` to the card and any dialog open from it, as Home Assistant does. */
+export async function liveReading(page: Page, entityId: string, value: string) {
+  await page.evaluate(
+    ({ entityId, value }) => {
+      const card = document.querySelector("mei-humidity-control-card") as any;
+      const now = new Date().toISOString();
+      const old = card.hass.states[entityId];
+      const hass = {
+        ...card.hass,
+        states: {
+          ...card.hass.states,
+          [entityId]: { ...old, state: value, last_changed: now, last_updated: now },
+        },
+      };
+      card.hass = hass;
+      for (const dialog of Object.values((window as any).__dialogs)) (dialog as any).hass = hass;
+    },
+    { entityId, value },
+  );
 }
 
 /** Loads the bundle with a stand-in `ha-form` that keeps the schema, data and
@@ -186,4 +286,64 @@ export async function mountCardInGridCell(
     { config, hass, height: cellHeight(rows) },
   );
   return page.locator("mei-humidity-control-card");
+}
+
+/** What the card has sent since `recordSent`: Home Assistant's card action and
+ * more-info events, and service calls, in order. */
+export type Sent =
+  | { event: "hass-action"; detail: { config: Record<string, unknown>; action: string } }
+  | { event: "hass-more-info"; detail: { entityId: string } }
+  | { service: string; data: Record<string, unknown> };
+
+/** Starts recording the events the card fires up to Home Assistant and the
+ * services it calls. Call after mounting. */
+export async function recordSent(page: Page) {
+  await page.evaluate(() => {
+    const sent: unknown[] = [];
+    (window as any).__sent = sent;
+    for (const event of ["hass-action", "hass-more-info"]) {
+      document.addEventListener(event, (e) =>
+        sent.push({ event, detail: JSON.parse(JSON.stringify((e as CustomEvent).detail)) }),
+      );
+    }
+    const card = document.querySelector("mei-humidity-control-card") as any;
+    card.hass = {
+      ...card.hass,
+      callService: async (domain: string, service: string, data: Record<string, unknown>) => {
+        sent.push({ service: `${domain}.${service}`, data });
+      },
+    };
+  });
+}
+
+export async function sent(page: Page): Promise<Sent[]> {
+  return page.evaluate(() => (window as any).__sent);
+}
+
+/** Presses and holds the card for longer than a hold. */
+export async function hold(page: Page, target: import("@playwright/test").Locator) {
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(800);
+  await page.mouse.up();
+}
+
+/** Back on a phone: Home Assistant's dialog manager calls `closeDialog()` on
+ * the open dialogs. */
+export async function pressBack(page: Page) {
+  await page.evaluate(() => {
+    for (const dialog of Object.values((window as any).__dialogs)) (dialog as any).closeDialog();
+  });
+}
+
+/** The dialogs that have told Home Assistant's dialog manager they closed
+ * (`dialog-closed`), by tag. */
+export async function dialogsClosed(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as any).__dialogsClosed);
+}
+
+/** The history popup's dialog. */
+export function historyPopup(page: Page) {
+  return page.locator("mei-humidity-control-history").getByRole("dialog");
 }

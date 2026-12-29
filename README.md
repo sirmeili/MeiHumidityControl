@@ -89,6 +89,23 @@ layout: gauge   # line, gauge or graph
 
 The card greys out when the humidity sensor is unavailable, and when its data is more than 10 minutes old during a run.
 
+#### Tap, hold and double tap
+
+Set what they do in the card's editor, or with `tap_action`, `hold_action` and `double_tap_action`, as on Home Assistant's own cards. Each takes Home Assistant's standard actions (`more-info`, `toggle`, `navigate`, `url`, `perform-action`, `assist`, `none`) or `history`, which opens the history popup: the last 24 hours of bathroom and reference humidity, with each run in that time shaded in its status colour and listed underneath with its length, peak and why it ended (hover a row for the full decision). The running run's stop line is drawn too. Hover the graph to read the values at any time. `more-info` opens the Status sensor's details.
+
+| Gesture | Default |
+| --- | --- |
+| Tap | `history` |
+| Hold | `more-info` |
+| Double tap | `none` |
+
+```yaml
+tap_action:
+  action: more-info   # the tap of earlier versions: the Status sensor's details
+```
+
+The Gauge layout's buttons only do their own thing.
+
 ## Tuning
 
 Every tuning value is a number entity on the helper's device, under **Configuration**. You can change it from the device page, a dashboard or an automation. A change applies at the next evaluation and never ends a run. The defaults were tuned on real showers, so a new bathroom should work well without changes.
@@ -138,8 +155,9 @@ Other attributes:
 - `reason`: why the run started (`fast_rise`, `hard_limit`, `above_reference`, `manual` or `restart`).
 - `started_at`, `fan_on_at`, `shower_ended_at`, `alert_due_at` and `ends_by`: the run's times.
 - `start_humidity`, `peak_humidity`, `stop_target` and `reference_humidity`.
-- `alert_sent` and `shower_run`.
+- `alert_sent`, `not_clearing_at` (when the run went not clearing) and `shower_run`.
 - `last_decision`: one sentence on why the fan did what it did, such as "Off: back within 5% of the bedroom".
+- `run_log`: the runs and hands-off stretches that ended in the last 24 hours, oldest first, for the history popup. Each run has its `kind` (`shower`, `humid` or `manual`), `start`, `end`, `peak`, `end_reason` (`settled`, `back_to_reference`, `not_helping`, `not_clear_in_time`, `time_up`, `extra_time_up`, `overall_cap`, `stopped`, `turned_off_by_hand`, `hands_off`, `became_humid` or `became_shower`), the `decision` that ended it and `not_clearing_at`. A hands-off stretch has `kind` `hands_off` and only a `start` and `end`; while still hands off its `end` is empty. It survives restarts and isn't recorded in Home Assistant's history.
 
 Status changes appear in the logbook.
 

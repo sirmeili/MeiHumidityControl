@@ -98,6 +98,49 @@ class Run:
     run_id: int = 0  # the run's identity, for replies to its alert; unique over time
 
 
+class EndReason(StrEnum):
+    """Why a run ended (the glossary's end reasons)."""
+
+    SETTLED = "settled"
+    BACK_TO_REFERENCE = "back_to_reference"
+    NOT_HELPING = "not_helping"
+    NOT_CLEAR_IN_TIME = "not_clear_in_time"  # a humid run with no shower
+    TIME_UP = "time_up"  # a manual run's time
+    EXTRA_TIME_UP = "extra_time_up"  # after not clearing
+    OVERALL_CAP = "overall_cap"
+    STOPPED = "stopped"
+    TURNED_OFF_BY_HAND = "turned_off_by_hand"
+    HANDS_OFF = "hands_off"
+    BECAME_HUMID = "became_humid"  # a conversion
+    BECAME_SHOWER = "became_shower"  # a conversion
+
+
+class LogKind(StrEnum):
+    """What a run log entry is: a run of its kind, or a stretch of hands off."""
+
+    MANUAL = "manual"
+    HUMID = "humid"
+    SHOWER = "shower"
+    HANDS_OFF = "hands_off"
+
+
+@dataclass
+class LogEntry:
+    """One entry in the run log: a finished run, or a stretch of hands off, which
+    has no peak, end reason or decision. Times are timestamps."""
+
+    kind: LogKind
+    start: float
+    end: float | None  # None: a hands-off stretch still going
+    peak: float | None = None
+    end_reason: EndReason | None = None
+    decision: str | None = None
+    not_clearing_at: float | None = None  # when a shower run went not clearing
+
+
+RUN_LOG_KEEPS = 24 * 3600  # seconds: entries that ended longer ago are dropped
+
+
 @dataclass
 class State:
     """The saved state. Opaque to callers; holds only JSON-friendly values."""
@@ -116,10 +159,12 @@ class State:
     owed: bool | None = None  # fan on (True) / off (False) due while the fan was unavailable
     last_run_id: int = 0  # the latest run's run_id; the next one is always larger
     fan_on: bool | None = None  # as the fan last reported; None while unavailable or unknown
+    run_log: list[LogEntry] = field(default_factory=list)  # oldest first
 
 
 # 3: no rate window (it starts afresh at every Started); a run has one kind and its
 #    Extend offsets in one place; run ids are start times; reference_paused_by.
+#    The run log came later; a version 3 state saved without one loads with an empty log.
 STATE_VERSION = 3
 NOT_SAVED = ("window",)  # rebuilt at every Started, so saving it would only cost writes
 
@@ -155,6 +200,16 @@ def load_state(data: dict[str, Any] | None) -> State:
         run["kind"] = RunKind(run["kind"])
         run["extra"] = Extensions(**run["extra"])
         saved["run"] = Run(**run)
+    saved["run_log"] = [
+        LogEntry(
+            **{
+                **entry,
+                "kind": LogKind(entry["kind"]),
+                "end_reason": entry["end_reason"] and EndReason(entry["end_reason"]),
+            }
+        )
+        for entry in saved.get("run_log", [])
+    ]
     return State(**saved)
 
 
@@ -209,15 +264,14 @@ def step(
     elif isinstance(event, (StopPressed, ExtendPressed)) and _stale(s, event):
         pass  # a reply to an alert whose run has ended
     elif isinstance(event, StopPressed):
-        _end(s, "Off: stopped", actions)
+        _end(s, t, EndReason.STOPPED, "Off: stopped", actions)
     elif not s.automatic:
         pass  # hands off: fan changes, Run and Extend do nothing
     elif isinstance(event, FanChanged) and not event.by_helper:
         if event.on and s.run is None:
             _start_manual(s, t, "On: turned on by hand", actions, fan_on=False)
         elif not event.on and s.run is not None:
-            s.run = None
-            s.last_decision = "Off: turned off by hand"
+            _finish_run(s, t, EndReason.TURNED_OFF_BY_HAND, "Off: turned off by hand")
     elif isinstance(event, RunPressed):
         if s.run is None:
             _start_manual(s, t, "On: Run pressed", actions, fan_on=True)
@@ -240,6 +294,10 @@ def step(
         for action in actions:
             if isinstance(action, (FanOn, FanOff)):
                 s.owed = isinstance(action, FanOn)
+
+    s.run_log = [
+        entry for entry in s.run_log if entry.end is None or t - entry.end <= RUN_LOG_KEEPS
+    ]
 
     return s, actions, _status(s, now, rate, tuning, config)
 
@@ -320,7 +378,7 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
     past_minimum = t >= _minimum_ends_at(run, tuning)
     if past_minimum and back_to_reference:
         _end(
-            s,
+            s, t, EndReason.BACK_TO_REFERENCE,
             f"Off: back within {_rounded(tuning.above_reference_to_stop)}% of "
             f"{config.reference_name}",
             actions,
@@ -328,7 +386,7 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         return
     if past_minimum and settled:
         _end(
-            s,
+            s, t, EndReason.SETTLED,
             f"Off: settled at {_rounded(humidity)}%, "
             f"{_rounded(run.peak_humidity - humidity)}% below the peak",
             actions,
@@ -339,12 +397,12 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
     if t >= _cap_at(run, tuning):
         if run.kind is RunKind.SHOWER and run.alert_sent_at is None:
             _alert(s, t, humidity, 0, actions)
-        _end_at_cap(s, tuning, actions)
+        _end_at_cap(s, t, tuning, actions)
         return
 
     if run.alert_sent_at is not None and t >= _extra_time_ends_at(run, tuning):
         _end(
-            s,
+            s, t, EndReason.EXTRA_TIME_UP,
             f"Off: still {_rounded(humidity)}% after "
             f"{_rounded(tuning.extra_run_time_after_alert)} min of extra run time",
             actions,
@@ -361,14 +419,14 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
     if run.kind is RunKind.HUMID:
         if t >= _give_up_at(run, tuning) and not _helping(run, humidity, tuning):
             _end(
-                s,
+                s, t, EndReason.NOT_HELPING,
                 f"Off: not helping, humidity down less than {_rounded(tuning.must_drop_by)}% "
                 f"after {_rounded(tuning.give_up_after)} min",
                 actions,
             )
         elif t >= _no_shower_ends_at(run, tuning):
             _end(
-                s,
+                s, t, EndReason.NOT_CLEAR_IN_TIME,
                 f"Off: no shower and not clear after {_rounded(tuning.alert_after_shower)} min",
                 actions,
             )
@@ -387,23 +445,25 @@ def _decide_without_humidity(s, t, tuning, actions) -> None:
     if t >= _cap_at(run, tuning):
         if run.kind is RunKind.SHOWER and run.alert_sent_at is None:
             _alert(s, t, None, 0, actions)
-        _end_at_cap(s, tuning, actions)
+        _end_at_cap(s, t, tuning, actions)
     elif run.alert_sent_at is not None and t >= _extra_time_ends_at(run, tuning):
         _end(
-            s,
+            s, t, EndReason.EXTRA_TIME_UP,
             f"Off: {_rounded(tuning.extra_run_time_after_alert)} min of extra run time are up, "
             "the humidity sensor is unavailable",
             actions,
         )
     elif run.kind is RunKind.MANUAL and t >= _manual_ends_at(run, tuning):
-        _end(s, f"Off: manual run time of {_rounded(tuning.manual_run_time)} min is up", actions)
+        _end_time_up(s, t, tuning, actions)
 
 
 def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> None:
     """A manual run only ends when its time is up: off in a dry room, converted in a humid one."""
     run = s.run
+    if run.peak_humidity is None or humidity > run.peak_humidity:
+        run.peak_humidity = humidity
     if t >= _cap_at(run, tuning):
-        _end_at_cap(s, tuning, actions)
+        _end_at_cap(s, t, tuning, actions)
         return
     if t < _manual_ends_at(run, tuning):
         return
@@ -424,21 +484,23 @@ def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> 
             kind=RunKind.HUMID,
         )
     else:
-        _end(s, f"Off: manual run time of {_rounded(tuning.manual_run_time)} min is up", actions)
+        _end_time_up(s, t, tuning, actions)
 
 
 def _convert(s, t, humidity, reason, decision, kind=RunKind.SHOWER) -> None:
     """End the manual run and begin a new one in its place; the fan stays on."""
+    became = EndReason.BECAME_HUMID if kind is RunKind.HUMID else EndReason.BECAME_SHOWER
+    fan_on_at = s.run.fan_on_at
+    _finish_run(s, t, became, decision)
     s.run = _new_run(
         s,
         reason=reason,
         started_at=t,
-        fan_on_at=s.run.fan_on_at,
+        fan_on_at=fan_on_at,
         start_humidity=humidity,
         peak_humidity=humidity,
         kind=kind,
     )
-    s.last_decision = decision
 
 
 def _new_run(s, **fields) -> Run:
@@ -472,11 +534,15 @@ def _automatic_control(s, t, event) -> None:
     if event.on == s.automatic:
         return
     s.automatic = event.on
-    s.run = None
     if not event.on:
+        _finish_run(s, t, EndReason.HANDS_OFF, "Hands off: automatic control turned off")
+        s.run_log.append(LogEntry(kind=LogKind.HANDS_OFF, start=t, end=None))
         s.owed = None  # hands off switches nothing
-        s.last_decision = "Hands off: automatic control turned off"
         return
+    for entry in s.run_log:
+        if entry.kind is LogKind.HANDS_OFF and entry.end is None:
+            entry.end = t
+    s.run = None
     # Start conditions are judged afresh from here, like triggers set up now.
     s.fast_rise, s.hard_limit, s.above_reference = StartClock(), StartClock(), StartClock()
     if event.fan_on:
@@ -644,18 +710,51 @@ def _minimum_ends_at(run: Run, tuning: Tuning) -> float:
     return run.started_at + tuning.minimum_run_time * 60
 
 
-def _end_at_cap(s, tuning, actions) -> None:
+def _end_time_up(s, t, tuning, actions) -> None:
     _end(
         s,
+        t,
+        EndReason.TIME_UP,
+        f"Off: manual run time of {_rounded(tuning.manual_run_time)} min is up",
+        actions,
+    )
+
+
+def _end_at_cap(s, t, tuning, actions) -> None:
+    _end(
+        s,
+        t,
+        EndReason.OVERALL_CAP,
         f"Off: on for {_rounded(tuning.never_run_longer_than)} min, the longest allowed",
         actions,
     )
 
 
-def _end(s, decision, actions) -> None:
+def _end(s, t, end_reason, decision, actions) -> None:
+    """The usual end of a run: finish it, and turn the fan off."""
+    _finish_run(s, t, end_reason, decision)
+    actions.append(FanOff())
+
+
+def _finish_run(s, t, end_reason, decision) -> None:
+    """End the run, if there is one, without touching the fan: log it with its end
+    reason and decision, and make the decision the last one."""
+    run = s.run
     s.run = None
     s.last_decision = decision
-    actions.append(FanOff())
+    if run is None:
+        return
+    s.run_log.append(
+        LogEntry(
+            kind=LogKind(run.kind),
+            start=run.started_at,
+            end=t,
+            peak=run.peak_humidity,
+            end_reason=end_reason,
+            decision=decision,
+            not_clearing_at=run.alert_sent_at,
+        )
+    )
 
 
 def _usable_reference(s: State, config: Config) -> float | None:
@@ -696,9 +795,11 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
         "humidity_available": s.window.humidity is not None,
         "fan_on": s.fan_on,
         "alert_sent": run.alert_sent_at is not None if run else False,
+        "not_clearing_at": at(run.alert_sent_at) if run else None,
         "shower_run": run.kind is RunKind.SHOWER if run else False,
         "last_decision": s.last_decision,
         "updated_at": now,
+        "run_log": [_logged(entry, at) for entry in s.run_log],
     }
     if not s.automatic:
         value = StatusValue.HANDS_OFF
@@ -709,6 +810,16 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
     else:
         value = StatusValue(run.kind)
     return Status(value=value, attributes=attributes, rate=rate)
+
+
+def _logged(entry: LogEntry, at) -> dict[str, Any]:
+    """A run log entry as the Status sensor shows it: times as datetimes."""
+    return {
+        **dataclasses.asdict(entry),
+        "start": at(entry.start),
+        "end": at(entry.end),
+        "not_clearing_at": at(entry.not_clearing_at),
+    }
 
 
 def _rounded(value: float) -> str:

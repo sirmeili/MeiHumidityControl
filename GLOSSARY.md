@@ -87,3 +87,16 @@ Whether the helper manages the fan at all. Off means hands off.
 **Hands off**:
 Automatic control is off: the helper runs nothing, switches nothing and tracks no runs, and says so.
 _Avoid_: Paused, shadow mode, disabled
+
+## History
+
+**Run log**:
+The runs and hands-off stretches the helper remembers from the last 24 hours, each with its kind, start, end and peak.
+_Avoid_: Run history, history (on its own: that is Home Assistant's recorded sensor history)
+
+**History popup**:
+The card's popup, opened by its History action: the last 24 hours of bathroom and reference humidity with the runs shaded, and the run log listed underneath.
+_Avoid_: History graph, details (that is Home Assistant's more-info dialog)
+
+**End reason**:
+Why a run ended, in a few words: settled, back to the reference, not helping, not clear in time, time up, extra time up, overall cap, stopped, turned off by hand, hands off, or became a humid or shower run (a conversion).

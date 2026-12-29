@@ -34,6 +34,8 @@ class StatusSensor(HumidityControlEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = list(StatusValue)
     _key = "status"
+    # The run log is up to a day of runs: the recorder would store it on every update.
+    _unrecorded_attributes = frozenset({"run_log"})
 
     @property
     def native_value(self) -> str:
