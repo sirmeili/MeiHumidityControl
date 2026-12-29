@@ -115,12 +115,21 @@ class EndReason(StrEnum):
     BECAME_SHOWER = "became_shower"  # a conversion
 
 
+class LogKind(StrEnum):
+    """What a run log entry is: a run of its kind, or a stretch of hands off."""
+
+    MANUAL = "manual"
+    HUMID = "humid"
+    SHOWER = "shower"
+    HANDS_OFF = "hands_off"
+
+
 @dataclass
 class LogEntry:
-    """One entry in the run log: a finished run, or (kind "hands_off") a stretch of
-    hands off, which has no peak, end reason or decision. Times are timestamps."""
+    """One entry in the run log: a finished run, or a stretch of hands off, which
+    has no peak, end reason or decision. Times are timestamps."""
 
-    kind: str  # a RunKind value, or "hands_off"
+    kind: LogKind
     start: float
     end: float | None  # None: a hands-off stretch still going
     peak: float | None = None
@@ -130,7 +139,6 @@ class LogEntry:
 
 
 RUN_LOG_KEEPS = 24 * 3600  # seconds: entries that ended longer ago are dropped
-HANDS_OFF = "hands_off"  # the kind of a run log entry for a stretch of hands off
 
 
 @dataclass
@@ -193,7 +201,13 @@ def load_state(data: dict[str, Any] | None) -> State:
         run["extra"] = Extensions(**run["extra"])
         saved["run"] = Run(**run)
     saved["run_log"] = [
-        LogEntry(**{**entry, "end_reason": entry["end_reason"] and EndReason(entry["end_reason"])})
+        LogEntry(
+            **{
+                **entry,
+                "kind": LogKind(entry["kind"]),
+                "end_reason": entry["end_reason"] and EndReason(entry["end_reason"]),
+            }
+        )
         for entry in saved.get("run_log", [])
     ]
     return State(**saved)
@@ -527,13 +541,13 @@ def _automatic_control(s, t, event) -> None:
         decision = "Hands off: automatic control turned off"
         if s.run is not None:
             _log_run(s, t, EndReason.HANDS_OFF, decision)
-        s.run_log.append(LogEntry(kind=HANDS_OFF, start=t, end=None))
+        s.run_log.append(LogEntry(kind=LogKind.HANDS_OFF, start=t, end=None))
         s.run = None
         s.owed = None  # hands off switches nothing
         s.last_decision = decision
         return
     for entry in s.run_log:
-        if entry.kind == HANDS_OFF and entry.end is None:
+        if entry.kind is LogKind.HANDS_OFF and entry.end is None:
             entry.end = t
     s.run = None
     # Start conditions are judged afresh from here, like triggers set up now.
@@ -736,7 +750,7 @@ def _log_run(s, t, end_reason, decision) -> None:
     run = s.run
     s.run_log.append(
         LogEntry(
-            kind=run.kind.value,
+            kind=LogKind(run.kind),
             start=run.started_at,
             end=t,
             peak=run.peak_humidity,
