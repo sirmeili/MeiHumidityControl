@@ -14,4 +14,8 @@ meiHumidityControl's logo, as the SVG sources everything else is made from. None
 
 ## Changing the mark
 
-`wordmark.svg` holds its own copy of the mark, scaled to 80 units high, because the rules above don't allow it to link to `mark.svg`. Change the mark in both files the same way. Each file's ids are distinct (`mark-gap`, `wordmark-gap`), so both can sit inline on one page.
+`wordmark.svg` holds its own copy of the mark, scaled to 80 units high, because the rules above don't allow it to link to `mark.svg`. Change the mark in both files the same way, then re-export the PNGs (below). Each file's ids are distinct (`mark-gap`, `wordmark-gap`), so both can sit inline on one page.
+
+## The exported PNGs
+
+Home Assistant shows the icon and logo from the integration's [`brand/`](../../custom_components/meihumiditycontrol/brand/) folder: `icon.png` and `icon@2x.png` from `mark.svg`, `logo.png` and `logo@2x.png` from `wordmark.svg`, and `dark_` versions of all four. Export them with `npm run brand` in `card/` ([`card/scripts/export-brand.mjs`](../../card/scripts/export-brand.mjs)). It renders with the card's pinned Chromium, trims each image to its drawing, and fixes the colours: the light images use the deeper blue and `#212121`, the dark ones the lighter blue and `#E1E1E1` (Home Assistant's text colours). CI re-runs the export and fails if the PNGs differ from the committed ones.
