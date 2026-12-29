@@ -151,3 +151,94 @@ test("with no run going, nothing is shaded and the run list is empty", async ({ 
   await expect(popup.getByRole("listitem")).toHaveCount(0);
   await expect(popup.getByText("No runs in the last 24 hours")).toBeVisible();
 });
+
+/** Moves the pointer over the popup's graph, `fraction` of the way along. */
+async function hoverGraph(page: Page, fraction: number) {
+  const box = (await historyPopup(page).locator("svg").boundingBox())!;
+  await page.mouse.move(box.x + box.width * fraction, box.y + box.height / 2);
+}
+
+test("hovering the graph shows the time, humidity and reference there", async ({ page }) => {
+  const popup = await openPopup(page, { referenceFriendlyName: "Bedroom humidity" });
+  // Halfway along: 12 hours ago, 09:40, humidity 60% and the reference 55%.
+  await hoverGraph(page, 0.5);
+  const tip = popup.getByRole("tooltip");
+  await expect(tip).toContainText(/09:[34]\d/);
+  await expect(tip).toContainText("60%");
+  await expect(tip).toContainText("Bedroom 55%");
+  await expect(tip).not.toContainText("run");
+  // Six hours ago, the shower's 90%.
+  await hoverGraph(page, 0.75 + 5 / (24 * 60));
+  await expect(tip).toContainText("90%");
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+});
+
+test("hovering the graph during the running run names the run", async ({ page }) => {
+  const popup = await openPopup(page, SHOWER_RUN);
+  await hoverGraph(page, 1 - 5 / (24 * 60));
+  await expect(popup.getByRole("tooltip")).toContainText("Shower run");
+});
+
+test("without a reference there is no reference line", async ({ page }) => {
+  const popup = await openPopup(page, { attributes: { reference_sensor: null } });
+  expect(await historyCalls(page)).toEqual([
+    expect.objectContaining({ entity_ids: [HUMIDITY_ID] }),
+  ]);
+  await expect(popup.locator("svg path.humidity")).toHaveCount(1);
+  await expect(popup.locator("svg path.reference")).toHaveCount(0);
+  await hoverGraph(page, 0.5);
+  await expect(popup.getByRole("tooltip")).toContainText("60%");
+  await expect(popup.getByRole("tooltip")).not.toContainText("55%");
+});
+
+test("while the reference is paused, its line is drawn as the Graph layout draws it", async ({ page }) => {
+  const popup = await openPopup(page, { attributes: { reference_paused: true } });
+  const reference = popup.locator("svg path.reference");
+  await expect(reference).toHaveCount(1);
+  await expect(reference).toHaveClass(/paused/);
+  await expect(reference).toHaveCSS("stroke-dasharray", "2px, 3px");
+});
+
+test("if history can't be read, the popup fills from live readings", async ({ page }) => {
+  const popup = await openPopup(page, {}, { history: "fail" });
+  const humidity = popup.locator("svg path.humidity");
+  await expect(humidity).toHaveCount(1);
+  await page.clock.setFixedTime(NOW + 60_000);
+  await liveReading(page, HUMIDITY_ID, "70");
+  await expect(humidity).toHaveAttribute("d", /^M[\d.]+,[\d.]+ L1000\.0,[\d.]+ H1000\.0$/);
+});
+
+test("the popup's title is the card's title, and its key names the reference as the card does", async ({ page }) => {
+  const popup = await openPopup(page, {}, day(), { name: "Master bath", reference_name: "Landing" });
+  await expect(popup.getByRole("heading", { name: "Master bath" })).toBeVisible();
+  await expect(popup).toContainText("Landing (reference)");
+});
+
+test("Esc closes the popup", async ({ page }) => {
+  const popup = await openPopup(page);
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+});
+
+test("the close button closes the popup, and it opens again", async ({ page }) => {
+  const popup = await openPopup(page);
+  await popup.getByRole("button", { name: "Close" }).click();
+  await expect(popup).toBeHidden();
+  await page.locator("mei-humidity-control-card ha-card").click();
+  await expect(popup).toBeVisible();
+});
+
+test("on a narrow screen the popup fills it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const popup = await openPopup(page);
+  expect(await popup.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+});
+
+test("on a wide screen the popup doesn't fill it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const popup = await openPopup(page);
+  const box = (await popup.boundingBox())!;
+  expect(box.width).toBeLessThan(1280);
+  expect(box.height).toBeLessThan(900);
+});

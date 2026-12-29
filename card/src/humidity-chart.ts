@@ -122,6 +122,9 @@ export interface HumidityChart {
   x: (t: number) => string;
   /** A humidity as a y coordinate in the drawing box. */
   y: (v: number) => string;
+  /** The humidity scale: the values at the bottom and top of the box. */
+  lo: number;
+  hi: number;
   /** The stop line, or nothing. Draw it over any run shading. */
   stopLine: SVGTemplateResult | typeof nothing;
   /** The reference then the humidity lines. Draw them on top. */
@@ -158,7 +161,7 @@ export function humidityChart(input: HumidityChartInput): HumidityChart {
     ),
     ...paths(input.humidity, to, x, y).map((d) => svg`<path class="humidity" d=${d}></path>`),
   ];
-  return { x, y, stopLine, lines };
+  return { x, y, lo, hi, stopLine, lines };
 }
 
 /** The series as SVG paths: straight between readings, the last one carried on
@@ -199,7 +202,7 @@ export const humidityChartStyles = css`
     vector-effect: non-scaling-stroke;
   }
   .reference {
-    stroke: var(--secondary-text-color);
+    stroke: var(--secondary-text-color, #727272);
     stroke-width: 1.5;
   }
   .reference.paused {

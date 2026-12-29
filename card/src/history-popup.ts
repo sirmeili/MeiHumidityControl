@@ -34,6 +34,8 @@ const H = 300;
 
 /** Hour marks under the graph, every this many hours. */
 const MARK_HOURS = 3;
+/** Humidity grid lines, every this many percent. */
+const GRID_STEP = 10;
 const TICK_MS = 30 * 1000;
 
 function sensor(view: StatusView, name: string): string | undefined {
@@ -251,6 +253,8 @@ class MeiHumidityControlHistory extends LitElement {
       include: humidityNow === undefined ? [] : [humidityNow],
     });
 
+    const grid: number[] = [];
+    for (let v = Math.ceil(chart.lo / GRID_STEP) * GRID_STEP; v <= chart.hi; v += GRID_STEP) grid.push(v);
     const marks: number[] = [];
     for (let h = HISTORY_HOURS; h > 0; h -= MARK_HOURS) marks.push(now - h * 60 * 60 * 1000);
 
@@ -270,25 +274,34 @@ class MeiHumidityControlHistory extends LitElement {
         </div>
       </header>
       <div class="chart">
-        <svg
-          viewBox="0 0 ${W} ${H}"
-          preserveAspectRatio="none"
-          role="img"
-          aria-label=${`${names.title} humidity over the last ${HISTORY_HOURS} hours`}
-          @pointermove=${(ev: PointerEvent) => this._pointerMove(ev, from)}
-          @pointerleave=${this._pointerLeave}
-        >
-          ${runs.map((run) => this._band(run, chart.x, now))}
-          ${chart.stopLine}
-          ${chart.lines}
-          ${this._hoverT === undefined
-            ? nothing
-            : svg`<line class="cursor" x1=${chart.x(this._hoverT)} x2=${chart.x(this._hoverT)} y1="0" y2=${H}></line>`}
-        </svg>
-        ${this._tooltip(names, runs, now)}
-        <div class="marks">
+        <div class="plot">
+          <svg
+            viewBox="0 0 ${W} ${H}"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label=${`${names.title} humidity over the last ${HISTORY_HOURS} hours`}
+            @pointermove=${(ev: PointerEvent) => this._pointerMove(ev, from)}
+            @pointerleave=${this._pointerLeave}
+          >
+            ${grid.map((v) => svg`<line class="grid" x1="0" x2=${W} y1=${chart.y(v)} y2=${chart.y(v)}></line>`)}
+            ${runs.map((run) => this._band(run, chart.x, now))}
+            ${chart.stopLine}
+            ${chart.lines}
+            ${this._hoverT === undefined
+              ? nothing
+              : svg`<line class="cursor" x1=${chart.x(this._hoverT)} x2=${chart.x(this._hoverT)} y1="0" y2=${H}></line>`}
+          </svg>
+          <div class="scale" aria-hidden="true">
+            ${grid.map((v) => html`<span style="top:${(Number(chart.y(v)) / H) * 100}%">${v}%</span>`)}
+          </div>
+          ${this._tooltip(names, runs, now)}
+        </div>
+        <div class="marks" aria-hidden="true">
           ${marks.map(
-            (t) => html`<span style="left:${((t - from) / WINDOW_MS) * 100}%">${this._time(t)}</span>`,
+            (t, i) =>
+              html`<span class=${i % 2 ? "minor" : ""} style="left:${((t - from) / WINDOW_MS) * 100}%"
+                >${this._time(t)}</span
+              >`,
           )}
           <span class="end">now</span>
         </div>
@@ -444,8 +457,25 @@ class MeiHumidityControlHistory extends LitElement {
         color: var(--mhc-text);
       }
       .chart {
-        position: relative;
         margin: 8px 16px 0;
+        padding-left: 36px;
+      }
+      .plot {
+        position: relative;
+      }
+      .grid {
+        stroke: var(--divider-color, rgba(0, 0, 0, 0.12));
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+      }
+      .scale span {
+        position: absolute;
+        left: -36px;
+        width: 30px;
+        transform: translateY(-50%);
+        text-align: right;
+        font-size: 11px;
+        color: var(--secondary-text-color);
       }
       svg {
         display: block;
@@ -475,7 +505,7 @@ class MeiHumidityControlHistory extends LitElement {
         fill: var(--mhc-run);
       }
       .cursor {
-        stroke: var(--secondary-text-color);
+        stroke: var(--secondary-text-color, #727272);
         stroke-width: 1;
         vector-effect: non-scaling-stroke;
       }
@@ -580,6 +610,9 @@ class MeiHumidityControlHistory extends LitElement {
         color: color-mix(in oklab, var(--mhc-run) 50%, var(--primary-text-color));
       }
       @media (max-width: 450px) {
+        .marks .minor {
+          display: none;
+        }
         li {
           grid-template-columns: 44px 10px minmax(0, 1fr);
         }
