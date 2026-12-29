@@ -441,6 +441,56 @@ test("hovering the graph during the running run names the run", async ({ page })
   await expect(popup.getByRole("tooltip")).toContainText("Shower run");
 });
 
+test("hovering the graph after a shower run went not clearing names it not clearing", async ({ page }) => {
+  const popup = await openPopup(page, {
+    ...SHOWER_RUN,
+    status: "not_clearing",
+    attributes: {
+      ...SHOWER_RUN.attributes,
+      alert_sent: true,
+      not_clearing_at: new Date(NOW - 6 * 60_000).toISOString(),
+    },
+  });
+  const tip = popup.getByRole("tooltip");
+  // 12 minutes ago: still a shower run.
+  await hoverGraph(page, 1 - 12 / (24 * 60));
+  await expect(tip).toContainText("Shower run");
+  await expect(tip).not.toContainText("not clearing");
+  // 3 minutes ago: past its not clearing time.
+  await hoverGraph(page, 1 - 3 / (24 * 60));
+  await expect(tip).toContainText("Shower run · not clearing");
+});
+
+test("hovering a logged shower run's graph after it went not clearing names it not clearing", async ({ page }) => {
+  const run = {
+    ...logged("shower", 3 * 60, 60, "extra_time_up", "Off: still 82% after 60 min of extra run time", 85),
+    not_clearing_at: new Date(NOW - 2 * 60 * 60_000).toISOString(),
+  };
+  const popup = await openPopup(page, { attributes: { run_log: [run] } });
+  const tip = popup.getByRole("tooltip");
+  await hoverGraph(page, 1 - 150 / (24 * 60));
+  await expect(tip).toContainText("Shower run");
+  await expect(tip).not.toContainText("not clearing");
+  await hoverGraph(page, 1 - 90 / (24 * 60));
+  await expect(tip).toContainText("Shower run · not clearing");
+});
+
+test("a run that began before the 24 hours is drawn from the window's start", async ({ page }) => {
+  // Began 30 hours ago, ended 23 h 30 min ago: half an hour of it is in the window.
+  const popup = await openPopup(page, {
+    attributes: { run_log: [logged("humid", 30 * 60, 23 * 60 + 30, "not_helping", "Off: not helping")] },
+  });
+  const band = popup.locator("svg rect.run");
+  expect(Number(await band.getAttribute("x"))).toBeCloseTo(0, 1);
+  expect(Number(await band.getAttribute("width"))).toBeCloseTo(1000 * (30 / 1440), 0);
+  // Its row keeps its real start, and pointing at it lands in the part shown:
+  // the middle of 21:40 to 22:10 yesterday.
+  const row = popup.getByRole("listitem");
+  await expect(row).toContainText("15:40");
+  await row.hover();
+  await expect(popup.getByRole("tooltip")).toContainText("21:55");
+});
+
 test("without a reference there is no reference line", async ({ page }) => {
   const popup = await openPopup(page, { attributes: { reference_sensor: null } });
   expect(await historyCalls(page)).toEqual([

@@ -143,6 +143,12 @@ function handsOffStretches(view: StatusView): HandsOff[] {
   return stretches.sort((a, b) => a.start - b.start);
 }
 
+/** Where a run's band starts: its start, cut to the window (it may have begun
+ * before the 24 hours), as hands-off stretches are. */
+function shownFrom(run: { start: number }, now: number): number {
+  return Math.max(run.start, now - WINDOW_MS);
+}
+
 /** The id of the hatching pattern that hands-off stretches are filled with. */
 const HATCH = "mhc-hands-off-hatch";
 
@@ -179,13 +185,20 @@ export interface HistoryParams {
   settings: CardNameSettings;
 }
 
-/** Opens the history popup for a card, through Home Assistant's dialog manager. */
-/** A run's name in the run list and the tooltip. */
+/** A run's name in the run list. */
 function runName(run: PopupRun): string {
   const name = RUN_KIND_LABELS[run.kind];
   return run.status === "not_clearing" ? `${name} · not clearing` : name;
 }
 
+/** A run's name at time `t` in the tooltip: a shower run is "not clearing"
+ * only from when it went not clearing. */
+function runNameAt(run: PopupRun, t: number): string {
+  const name = RUN_KIND_LABELS[run.kind];
+  return run.notClearingAt !== undefined && t >= run.notClearingAt ? `${name} · not clearing` : name;
+}
+
+/** Opens the history popup for a card, through Home Assistant's dialog manager. */
 export function openHistory(from: HTMLElement, params: HistoryParams) {
   from.dispatchEvent(
     new CustomEvent("show-dialog", {
@@ -321,7 +334,7 @@ class MeiHumidityControlHistory extends LitElement {
    * and the cursor and tooltip sit in its middle. */
   private _pointAt(run: PopupRun | undefined, now: number) {
     this._pointed = run;
-    this._hoverT = run ? (run.start + (run.end ?? now)) / 2 : undefined;
+    this._hoverT = run ? (shownFrom(run, now) + (run.end ?? now)) / 2 : undefined;
   }
 
   protected render() {
@@ -338,7 +351,7 @@ class MeiHumidityControlHistory extends LitElement {
     const runs = [...loggedRuns(view), ...(running ? [running] : [])];
     // Hands-off stretches, cut to the window (one may have begun days ago).
     const handsOff = handsOffStretches(view)
-      .map((h) => ({ start: Math.max(h.start, from), end: h.end ?? now }))
+      .map((h) => ({ start: shownFrom(h, now), end: h.end ?? now }))
       .filter((h) => h.end > h.start);
     const stop = running ? attrNumber(view, "stop_target") : undefined;
     const humidityNow = view.greyedBecause === "humidity unavailable" ? undefined : view.humidity;
@@ -454,7 +467,7 @@ class MeiHumidityControlHistory extends LitElement {
   private _band(run: PopupRun, x: (t: number) => string, now: number, pointed: boolean) {
     const end = run.end ?? now;
     const split = run.notClearingAt;
-    const x1 = Number(x(run.start));
+    const x1 = Number(x(shownFrom(run, now)));
     const x2 = Number(x(split ?? end));
     const label = `${RUN_KIND_LABELS[run.kind]}, ${run.end === undefined ? "running" : "ended"}`;
     const classes = `${run.end === undefined ? "running" : ""} ${pointed ? "pointed" : ""}`;
@@ -529,7 +542,7 @@ class MeiHumidityControlHistory extends LitElement {
       ${names.reference
         ? html`<div>${names.reference} ${reference ? `${Math.round(reference.v)}%` : "–"}</div>`
         : nothing}
-      ${run ? html`<div class="run-name status-${run.status}">${RUN_KIND_LABELS[run.kind]}</div>` : nothing}
+      ${run ? html`<div class="run-name status-${run.status}">${runNameAt(run, t)}</div>` : nothing}
     </div>`;
   }
 
