@@ -221,8 +221,7 @@ actions:
 
 ### Releasing
 
-1. Set `version` in `custom_components/meihumiditycontrol/manifest.json` to the new version, for example `0.2.0`, move the **Unreleased** notes in [`CHANGELOG.md`](CHANGELOG.md) under it, and merge to `main`.
+1. Set `version` in `custom_components/meihumiditycontrol/manifest.json` to the new version, for example `0.2.0`, and merge to `main`.
 2. Tag that commit `v0.2.0` and push the tag.
-3. Add that version's `CHANGELOG.md` notes to the top of the GitHub release.
 
 The release workflow runs the checks, confirms that the manifest version matches the tag, and creates the GitHub release that HACS offers as an update.
