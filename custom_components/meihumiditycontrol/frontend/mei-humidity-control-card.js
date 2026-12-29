@@ -1397,6 +1397,22 @@ function runningRun(view) {
 // unreadable as text on white on their own (about 1.6:1 and 2.1:1); mixed, every
 // state is at least 4.9:1 on white and 6.1:1 on the dark card, while keeping its
 // hue. Fills, ticks and icons keep `--mhc-color`.
+/** Each status's own colour variable, set in `statusColors`. */
+const STATUS_COLORS = {
+    idle: "--mhc-idle",
+    manual: "--mhc-manual",
+    shower: "--mhc-shower",
+    not_clearing: "--mhc-not-clearing",
+    humid: "--mhc-humid",
+    hands_off: "--mhc-hands-off",
+};
+/** Sets `property` to each status's colour on the elements `selector` picks
+ * for that status, e.g. `.status-${status}`. */
+function statusColorRules(selector, property) {
+    return r$2(Object.entries(STATUS_COLORS)
+        .map(([status, color]) => `${selector(status)} { ${property}: var(${color}); }`)
+        .join("\n"));
+}
 const statusColors = i$3 `
   :host {
     --mhc-idle: var(--mhc-idle-color, var(--grey-color, #9e9e9e));
@@ -1416,21 +1432,7 @@ const statusColors = i$3 `
     --mhc-hands-off: var(--mhc-hands-off-color, var(--deep-purple-color, #6e41ab));
     --mhc-color: var(--mhc-idle);
   }
-  :host([status="manual"]) {
-    --mhc-color: var(--mhc-manual);
-  }
-  :host([status="shower"]) {
-    --mhc-color: var(--mhc-shower);
-  }
-  :host([status="not_clearing"]) {
-    --mhc-color: var(--mhc-not-clearing);
-  }
-  :host([status="humid"]) {
-    --mhc-color: var(--mhc-humid);
-  }
-  :host([status="hands_off"]) {
-    --mhc-color: var(--mhc-hands-off);
-  }
+  ${statusColorRules((status) => `:host([status="${status}"])`, "--mhc-color")}
   :host([greyed]) {
     --mhc-color: var(--disabled-text-color, #bdbdbd);
   }
@@ -1910,18 +1912,7 @@ MeiHumidityControlHistory.styles = [
       .not-clearing.pointed {
         fill-opacity: 0.55;
       }
-      .status-shower {
-        --mhc-run: var(--mhc-shower);
-      }
-      .status-humid {
-        --mhc-run: var(--mhc-humid);
-      }
-      .status-manual {
-        --mhc-run: var(--mhc-manual);
-      }
-      .status-not_clearing {
-        --mhc-run: var(--mhc-not-clearing);
-      }
+      ${statusColorRules((status) => `.status-${status}`, "--mhc-run")}
       .run,
       .not-clearing {
         fill: var(--mhc-run);

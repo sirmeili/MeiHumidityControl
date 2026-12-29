@@ -26,7 +26,7 @@ import {
   type PopupRun,
 } from "./run-log";
 import { attrNumber, attrString, minutes, readStatus, type StatusView } from "./status";
-import { statusColors } from "./styles";
+import { statusColorRules, statusColors } from "./styles";
 
 export const HISTORY_DIALOG = "mei-humidity-control-history";
 
@@ -532,18 +532,7 @@ class MeiHumidityControlHistory extends LitElement {
       .not-clearing.pointed {
         fill-opacity: 0.55;
       }
-      .status-shower {
-        --mhc-run: var(--mhc-shower);
-      }
-      .status-humid {
-        --mhc-run: var(--mhc-humid);
-      }
-      .status-manual {
-        --mhc-run: var(--mhc-manual);
-      }
-      .status-not_clearing {
-        --mhc-run: var(--mhc-not-clearing);
-      }
+      ${statusColorRules((status) => `.status-${status}`, "--mhc-run")}
       .run,
       .not-clearing {
         fill: var(--mhc-run);
