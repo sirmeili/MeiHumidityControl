@@ -271,10 +271,7 @@ def step(
         if event.on and s.run is None:
             _start_manual(s, t, "On: turned on by hand", actions, fan_on=False)
         elif not event.on and s.run is not None:
-            decision = "Off: turned off by hand"
-            _log_run(s, t, EndReason.TURNED_OFF_BY_HAND, decision)
-            s.run = None
-            s.last_decision = decision
+            _finish_run(s, t, EndReason.TURNED_OFF_BY_HAND, "Off: turned off by hand")
     elif isinstance(event, RunPressed):
         if s.run is None:
             _start_manual(s, t, "On: Run pressed", actions, fan_on=True)
@@ -493,17 +490,17 @@ def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> 
 def _convert(s, t, humidity, reason, decision, kind=RunKind.SHOWER) -> None:
     """End the manual run and begin a new one in its place; the fan stays on."""
     became = EndReason.BECAME_HUMID if kind is RunKind.HUMID else EndReason.BECAME_SHOWER
-    _log_run(s, t, became, decision)
+    fan_on_at = s.run.fan_on_at
+    _finish_run(s, t, became, decision)
     s.run = _new_run(
         s,
         reason=reason,
         started_at=t,
-        fan_on_at=s.run.fan_on_at,
+        fan_on_at=fan_on_at,
         start_humidity=humidity,
         peak_humidity=humidity,
         kind=kind,
     )
-    s.last_decision = decision
 
 
 def _new_run(s, **fields) -> Run:
@@ -538,13 +535,9 @@ def _automatic_control(s, t, event) -> None:
         return
     s.automatic = event.on
     if not event.on:
-        decision = "Hands off: automatic control turned off"
-        if s.run is not None:
-            _log_run(s, t, EndReason.HANDS_OFF, decision)
+        _finish_run(s, t, EndReason.HANDS_OFF, "Hands off: automatic control turned off")
         s.run_log.append(LogEntry(kind=LogKind.HANDS_OFF, start=t, end=None))
-        s.run = None
         s.owed = None  # hands off switches nothing
-        s.last_decision = decision
         return
     for entry in s.run_log:
         if entry.kind is LogKind.HANDS_OFF and entry.end is None:
@@ -738,16 +731,19 @@ def _end_at_cap(s, t, tuning, actions) -> None:
 
 
 def _end(s, t, end_reason, decision, actions) -> None:
-    """The usual end of a run: log it, and turn the fan off."""
-    if s.run is not None:
-        _log_run(s, t, end_reason, decision)
-    s.run = None
-    s.last_decision = decision
+    """The usual end of a run: finish it, and turn the fan off."""
+    _finish_run(s, t, end_reason, decision)
     actions.append(FanOff())
 
 
-def _log_run(s, t, end_reason, decision) -> None:
+def _finish_run(s, t, end_reason, decision) -> None:
+    """End the run, if there is one, without touching the fan: log it with its end
+    reason and decision, and make the decision the last one."""
     run = s.run
+    s.run = None
+    s.last_decision = decision
+    if run is None:
+        return
     s.run_log.append(
         LogEntry(
             kind=LogKind(run.kind),
