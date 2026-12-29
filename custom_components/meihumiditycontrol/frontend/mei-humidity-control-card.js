@@ -1040,14 +1040,91 @@ const LAYOUTS = {
 const DEFAULT_LAYOUT = "line";
 
 // The card's visual editor: the helper's device, the card's name, the
-// reference's name and the layout.
+// reference's name, the layout, and what tap, hold and double tap do.
 const LABELS = {
     device: "Humidity control device",
     name: "Name",
     reference_name: "Reference name",
     layout: "Layout",
+    tap_action_type: "Tap",
+    tap_action: "Tap action",
+    hold_action_type: "Hold",
+    hold_action: "Hold action",
+    double_tap_action_type: "Double tap",
+    double_tap_action: "Double tap action",
 };
-const schema = () => [
+// Home Assistant's action picker can't offer the card's own History action, so
+// each gesture gets a choice of History or a Home Assistant action, and the
+// picker only for the latter.
+const HOME_ASSISTANT = "home_assistant";
+const typeKey = (gesture) => `${gesture}_action_type`;
+/** The Home Assistant action a gesture takes when switched from History, or
+ * when its picker is set back to default. */
+const HOME_ASSISTANT_DEFAULTS = {
+    tap: { action: "more-info" },
+    hold: { action: "more-info" },
+    double_tap: { action: "none" },
+};
+const isHistory = (action) => action.action === HISTORY_ACTION;
+function actionFields(config) {
+    return GESTURES.flatMap((gesture) => [
+        {
+            name: typeKey(gesture),
+            required: true,
+            selector: {
+                select: {
+                    mode: "dropdown",
+                    options: [
+                        { value: HISTORY_ACTION, label: "History" },
+                        { value: HOME_ASSISTANT, label: "Home Assistant action" },
+                    ],
+                },
+            },
+        },
+        ...(isHistory(actionFor(config, gesture))
+            ? []
+            : [
+                {
+                    name: actionKey(gesture),
+                    selector: { ui_action: { default_action: HOME_ASSISTANT_DEFAULTS[gesture].action } },
+                },
+            ]),
+    ]);
+}
+/** The form's data for the gestures: each one's type, and its action if that
+ * is a Home Assistant one. */
+function actionData(config) {
+    const data = {};
+    for (const gesture of GESTURES) {
+        const action = actionFor(config, gesture);
+        data[typeKey(gesture)] = isHistory(action) ? HISTORY_ACTION : HOME_ASSISTANT;
+        if (!isHistory(action))
+            data[actionKey(gesture)] = action;
+    }
+    return data;
+}
+/** The card config for the form's `value`: each gesture's action from its type
+ * and picker, left out when it is the gesture's default. */
+function configFrom(value) {
+    const config = { ...value };
+    for (const gesture of GESTURES) {
+        const type = config[typeKey(gesture)];
+        delete config[typeKey(gesture)];
+        const picked = config[actionKey(gesture)];
+        const action = type === HISTORY_ACTION
+            ? { action: HISTORY_ACTION }
+            : picked && !isHistory(picked)
+                ? picked
+                : HOME_ASSISTANT_DEFAULTS[gesture];
+        if (sameAction(action, DEFAULT_ACTIONS[gesture]))
+            delete config[actionKey(gesture)];
+        else
+            config[actionKey(gesture)] = action;
+    }
+    return config;
+}
+const sameAction = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const schema = (config) => [
     { name: "device", required: true, selector: { device: { integration: DOMAIN } } },
     // Optional; left empty, the card uses the device's name.
     { name: "name", selector: { text: {} } },
@@ -1063,6 +1140,7 @@ const schema = () => [
             },
         },
     },
+    ...actionFields(config),
 ];
 /** ha-form is loaded lazily by the frontend; loading an entities card's editor
  * defines it. */
@@ -1087,8 +1165,8 @@ class MeiHumidityControlCardEditor extends i {
         return b `
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: DEFAULT_LAYOUT, ...this._config }}
-        .schema=${schema()}
+        .data=${{ layout: DEFAULT_LAYOUT, ...this._config, ...actionData(this._config) }}
+        .schema=${schema(this._config)}
         .computeLabel=${(s) => LABELS[s.name] ?? s.name}
         @value-changed=${this._changed}
       ></ha-form>
@@ -1096,7 +1174,7 @@ class MeiHumidityControlCardEditor extends i {
     }
     _changed(ev) {
         ev.stopPropagation();
-        const config = { ...this._config, ...ev.detail.value };
+        const config = configFrom({ ...this._config, ...ev.detail.value });
         this._config = config;
         this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
     }
