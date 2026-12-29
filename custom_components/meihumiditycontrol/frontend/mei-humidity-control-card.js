@@ -29,11 +29,13 @@ const t=globalThis,i$1=t=>t,s$1=t.trustedTypes,e=s$1?s$1.createPolicy("lit-html"
 // card action event, or History, which the card handles itself.
 /** The card's own action: opens the history popup. */
 const HISTORY_ACTION = "history";
+/** Home Assistant's action that does nothing. */
+const NO_ACTION = "none";
 const GESTURES = ["tap", "hold", "double_tap"];
 const DEFAULT_ACTIONS = {
     tap: { action: HISTORY_ACTION },
     hold: { action: "more-info" },
-    double_tap: { action: "none" },
+    double_tap: { action: NO_ACTION },
 };
 const actionKey = (gesture) => `${gesture}_action`;
 /** The action set for `gesture`, or its default. */
@@ -1096,14 +1098,14 @@ const LABELS = {
 // picker only for the latter.
 const HOME_ASSISTANT = "home_assistant";
 const typeKey = (gesture) => `${gesture}_action_type`;
-/** The Home Assistant action a gesture takes when switched from History, or
- * when its picker is set back to default. */
-const HOME_ASSISTANT_DEFAULTS = {
-    tap: { action: "more-info" },
-    hold: { action: "more-info" },
-    double_tap: { action: "none" },
-};
 const isHistory = (action) => action.action === HISTORY_ACTION;
+/** The Home Assistant action a gesture takes when switched from History, or
+ * when its picker is set back to default: its default, or more-info where that
+ * is History. */
+function homeAssistantDefault(gesture) {
+    const action = DEFAULT_ACTIONS[gesture];
+    return isHistory(action) ? { action: "more-info" } : action;
+}
 function actionFields(config) {
     return GESTURES.flatMap((gesture) => [
         {
@@ -1124,7 +1126,7 @@ function actionFields(config) {
             : [
                 {
                     name: actionKey(gesture),
-                    selector: { ui_action: { default_action: HOME_ASSISTANT_DEFAULTS[gesture].action } },
+                    selector: { ui_action: { default_action: homeAssistantDefault(gesture).action } },
                 },
             ]),
     ]);
@@ -1153,7 +1155,7 @@ function configFrom(value) {
             ? { action: HISTORY_ACTION }
             : picked && !isHistory(picked)
                 ? picked
-                : HOME_ASSISTANT_DEFAULTS[gesture];
+                : homeAssistantDefault(gesture);
         if (sameAction(action, DEFAULT_ACTIONS[gesture]))
             delete config[actionKey(gesture)];
         else
@@ -1404,6 +1406,11 @@ function handsOffStretches(view) {
     }
     return stretches.sort((a, b) => a.start - b.start);
 }
+/** Where a run's band starts: its start, cut to the window (it may have begun
+ * before the 24 hours), as hands-off stretches are. */
+function shownFrom(run, now) {
+    return Math.max(run.start, now - WINDOW_MS);
+}
 /** The id of the hatching pattern that hands-off stretches are filled with. */
 const HATCH = "mhc-hands-off-hatch";
 /** The running run, from the Status sensor's attributes. */
@@ -1432,12 +1439,18 @@ function readingAt(points, t) {
     }
     return found;
 }
-/** Opens the history popup for a card, through Home Assistant's dialog manager. */
-/** A run's name in the run list and the tooltip. */
+/** A run's name in the run list. */
 function runName(run) {
     const name = RUN_KIND_LABELS[run.kind];
     return run.status === "not_clearing" ? `${name} · not clearing` : name;
 }
+/** A run's name at time `t` in the tooltip: a shower run is "not clearing"
+ * only from when it went not clearing. */
+function runNameAt(run, t) {
+    const name = RUN_KIND_LABELS[run.kind];
+    return run.notClearingAt !== undefined && t >= run.notClearingAt ? `${name} · not clearing` : name;
+}
+/** Opens the history popup for a card, through Home Assistant's dialog manager. */
 function openHistory(from, params) {
     from.dispatchEvent(new CustomEvent("show-dialog", {
         detail: {
@@ -1557,7 +1570,7 @@ class MeiHumidityControlHistory extends i {
      * and the cursor and tooltip sit in its middle. */
     _pointAt(run, now) {
         this._pointed = run;
-        this._hoverT = run ? (run.start + (run.end ?? now)) / 2 : undefined;
+        this._hoverT = run ? (shownFrom(run, now) + (run.end ?? now)) / 2 : undefined;
     }
     render() {
         const view = this._view;
@@ -1573,7 +1586,7 @@ class MeiHumidityControlHistory extends i {
         const runs = [...loggedRuns(view), ...(running ? [running] : [])];
         // Hands-off stretches, cut to the window (one may have begun days ago).
         const handsOff = handsOffStretches(view)
-            .map((h) => ({ start: Math.max(h.start, from), end: h.end ?? now }))
+            .map((h) => ({ start: shownFrom(h, now), end: h.end ?? now }))
             .filter((h) => h.end > h.start);
         const stop = running ? attrNumber(view, "stop_target") : undefined;
         const humidityNow = view.greyedBecause === "humidity unavailable" ? undefined : view.humidity;
@@ -1679,7 +1692,7 @@ class MeiHumidityControlHistory extends i {
     _band(run, x, now, pointed) {
         const end = run.end ?? now;
         const split = run.notClearingAt;
-        const x1 = Number(x(run.start));
+        const x1 = Number(x(shownFrom(run, now)));
         const x2 = Number(x(split ?? end));
         const label = `${RUN_KIND_LABELS[run.kind]}, ${run.end === undefined ? "running" : "ended"}`;
         const classes = `${run.end === undefined ? "running" : ""} ${pointed ? "pointed" : ""}`;
@@ -1753,7 +1766,7 @@ class MeiHumidityControlHistory extends i {
       ${names.reference
             ? b `<div>${names.reference} ${reference ? `${Math.round(reference.v)}%` : "–"}</div>`
             : A}
-      ${run ? b `<div class="run-name status-${run.status}">${RUN_KIND_LABELS[run.kind]}</div>` : A}
+      ${run ? b `<div class="run-name status-${run.status}">${runNameAt(run, t)}</div>` : A}
     </div>`;
     }
 }
@@ -2047,7 +2060,7 @@ const TICK_MS = 30 * 1000;
 class MeiHumidityControlCard extends i {
     constructor() {
         super(...arguments);
-        this._gestures = new GestureHandler((gesture) => this._handleAction(gesture), () => actionFor(this._config ?? {}, "double_tap").action !== "none");
+        this._gestures = new GestureHandler((gesture) => this._handleAction(gesture), () => actionFor(this._config ?? {}, "double_tap").action !== NO_ACTION);
     }
     static getConfigElement() {
         return document.createElement(`${CARD_TYPE}-editor`);
@@ -2149,7 +2162,7 @@ class MeiHumidityControlCard extends i {
         if (!this._config || !id)
             return;
         const action = actionFor(this._config, gesture);
-        if (action.action === "none")
+        if (action.action === NO_ACTION)
             return;
         if (action.action === HISTORY_ACTION) {
             this._openHistory(id);

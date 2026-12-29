@@ -8,6 +8,7 @@ import {
   GESTURES,
   GestureHandler,
   HISTORY_ACTION,
+  NO_ACTION,
   actionFor,
   actionKey,
   type ActionSettings,
@@ -42,7 +43,7 @@ class MeiHumidityControlCard extends LitElement {
   private _timer?: number;
   private _gestures = new GestureHandler(
     (gesture) => this._handleAction(gesture),
-    () => actionFor(this._config ?? {}, "double_tap").action !== "none",
+    () => actionFor(this._config ?? {}, "double_tap").action !== NO_ACTION,
   );
 
   static getConfigElement() {
@@ -156,7 +157,7 @@ class MeiHumidityControlCard extends LitElement {
     const id = this._statusEntity;
     if (!this._config || !id) return;
     const action = actionFor(this._config, gesture);
-    if (action.action === "none") return;
+    if (action.action === NO_ACTION) return;
     if (action.action === HISTORY_ACTION) {
       this._openHistory(id);
       return;

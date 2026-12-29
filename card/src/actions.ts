@@ -22,12 +22,15 @@ export interface ActionSettings {
 /** The card's own action: opens the history popup. */
 export const HISTORY_ACTION = "history";
 
+/** Home Assistant's action that does nothing. */
+export const NO_ACTION = "none";
+
 export const GESTURES: Gesture[] = ["tap", "hold", "double_tap"];
 
 export const DEFAULT_ACTIONS: Record<Gesture, ActionConfig> = {
   tap: { action: HISTORY_ACTION },
   hold: { action: "more-info" },
-  double_tap: { action: "none" },
+  double_tap: { action: NO_ACTION },
 };
 
 export const actionKey = (gesture: Gesture) => `${gesture}_action` as const;

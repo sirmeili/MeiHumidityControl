@@ -42,15 +42,15 @@ const LABELS: Record<string, string> = {
 const HOME_ASSISTANT = "home_assistant";
 const typeKey = (gesture: Gesture) => `${gesture}_action_type`;
 
-/** The Home Assistant action a gesture takes when switched from History, or
- * when its picker is set back to default. */
-const HOME_ASSISTANT_DEFAULTS: Record<Gesture, ActionConfig> = {
-  tap: { action: "more-info" },
-  hold: { action: "more-info" },
-  double_tap: { action: "none" },
-};
-
 const isHistory = (action: ActionConfig) => action.action === HISTORY_ACTION;
+
+/** The Home Assistant action a gesture takes when switched from History, or
+ * when its picker is set back to default: its default, or more-info where that
+ * is History. */
+function homeAssistantDefault(gesture: Gesture): ActionConfig {
+  const action = DEFAULT_ACTIONS[gesture];
+  return isHistory(action) ? { action: "more-info" } : action;
+}
 
 function actionFields(config: EditorConfig) {
   return GESTURES.flatMap((gesture) => [
@@ -72,7 +72,7 @@ function actionFields(config: EditorConfig) {
       : [
           {
             name: actionKey(gesture),
-            selector: { ui_action: { default_action: HOME_ASSISTANT_DEFAULTS[gesture].action } },
+            selector: { ui_action: { default_action: homeAssistantDefault(gesture).action } },
           },
         ]),
   ]);
@@ -103,7 +103,7 @@ function configFrom(value: Record<string, unknown>): EditorConfig {
         ? { action: HISTORY_ACTION }
         : picked && !isHistory(picked)
           ? picked
-          : HOME_ASSISTANT_DEFAULTS[gesture];
+          : homeAssistantDefault(gesture);
     if (sameAction(action, DEFAULT_ACTIONS[gesture])) delete config[actionKey(gesture)];
     else config[actionKey(gesture)] = action;
   }
