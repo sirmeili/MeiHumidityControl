@@ -89,6 +89,25 @@ layout: gauge   # line, gauge or graph
 
 The card greys out when the humidity sensor is unavailable, and when its data is more than 10 minutes old during a run.
 
+#### Tap, hold and double tap
+
+Set what they do in the card's editor, or with `tap_action`, `hold_action` and `double_tap_action`, as on Home Assistant's own cards. Each takes Home Assistant's standard actions (`more-info`, `toggle`, `navigate`, `url`, `perform-action`, `assist`, `none`) or `history`, which opens the card's history. `more-info` opens the Status sensor's details.
+
+| Gesture | Default |
+| --- | --- |
+| Tap | `history` |
+| Hold | `more-info` |
+| Double tap | `none` |
+
+```yaml
+tap_action:
+  action: more-info   # the tap of earlier versions: the Status sensor's details
+```
+
+The Gauge layout's buttons only do their own thing.
+
+> Until the history popup is released, `history` opens the Status sensor's details.
+
 ## Tuning
 
 Every tuning value is a number entity on the helper's device, under **Configuration**. You can change it from the device page, a dashboard or an automation. A change applies at the next evaluation and never ends a run. The defaults were tuned on real showers, so a new bathroom should work well without changes.
@@ -204,7 +223,8 @@ actions:
 
 ### Releasing
 
-1. Set `version` in `custom_components/meihumiditycontrol/manifest.json` to the new version, for example `0.2.0`, and merge to `main`.
+1. Set `version` in `custom_components/meihumiditycontrol/manifest.json` to the new version, for example `0.2.0`, move the **Unreleased** notes in [`CHANGELOG.md`](CHANGELOG.md) under it, and merge to `main`.
 2. Tag that commit `v0.2.0` and push the tag.
+3. Add that version's `CHANGELOG.md` notes to the top of the GitHub release.
 
 The release workflow runs the checks, confirms that the manifest version matches the tag, and creates the GitHub release that HACS offers as an update.
