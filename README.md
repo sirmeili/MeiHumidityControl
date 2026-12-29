@@ -1,4 +1,5 @@
-# meiHumidityControl
+![meiHumidityControl](custom_components/meihumiditycontrol/brand/logo@2x.png#gh-light-mode-only)
+![meiHumidityControl](custom_components/meihumiditycontrol/brand/dark_logo@2x.png#gh-dark-mode-only)
 
 A Home Assistant helper that runs a bathroom vent fan from the bathroom's humidity sensor. It turns the fan on when a shower starts and keeps it running until the room is actually dry. If a room isn't clearing, it tells you.
 
