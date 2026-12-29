@@ -152,6 +152,130 @@ test("with no run going, nothing is shaded and the run list is empty", async ({ 
   await expect(popup.getByText("No runs in the last 24 hours")).toBeVisible();
 });
 
+/** A run log entry as the Status sensor's `run_log` carries it: it started
+ * `startAgo` minutes ago and ended `endAgo` minutes ago. */
+function logged(
+  kind: string,
+  startAgo: number,
+  endAgo: number,
+  end_reason: string,
+  decision: string,
+  peak: number | null = 80,
+) {
+  return {
+    kind,
+    start: new Date(NOW - startAgo * 60_000).toISOString(),
+    end: new Date(NOW - endAgo * 60_000).toISOString(),
+    peak,
+    end_reason,
+    decision,
+    not_clearing_at: null,
+  };
+}
+
+/** The day's run log: a shower run 6 hours ago, a humid run 3 hours ago and a
+ * manual run an hour ago, oldest first. */
+const RUN_LOG = [
+  logged("shower", 6 * 60 + 12, 6 * 60 - 30, "settled", "Off: settled at 66%, 24% below the peak", 90),
+  logged("humid", 3 * 60, 3 * 60 - 25, "back_to_reference", "Off: back within 5% of the bedroom", 68),
+  logged("manual", 60, 40, "time_up", "Off: manual run time of 20 min is up", 61),
+];
+
+test("each logged run is shaded in its status colour", async ({ page }) => {
+  const popup = await openPopup(page, { attributes: { run_log: RUN_LOG } });
+  await page.evaluate(() => {
+    document.body.style.setProperty("--mhc-shower-color", "rgb(1, 1, 1)");
+    document.body.style.setProperty("--mhc-humid-color", "rgb(2, 2, 2)");
+    document.body.style.setProperty("--mhc-manual-color", "rgb(3, 3, 3)");
+  });
+  const bands = popup.locator("svg rect.run");
+  await expect(bands).toHaveCount(3);
+  const shower = bands.nth(0);
+  await expect(shower).toHaveAttribute("aria-label", "Shower run, ended");
+  // 6 h 12 min ago to 5 h 30 min ago, of the 24 hours.
+  expect(Number(await shower.getAttribute("x"))).toBeCloseTo(1000 * (1 - 372 / 1440), 1);
+  expect(Number(await shower.getAttribute("width"))).toBeCloseTo(1000 * (42 / 1440), 0);
+  await expect(shower).toHaveCSS("fill", "rgb(1, 1, 1)");
+  await expect(bands.nth(1)).toHaveAttribute("aria-label", "Humid run, ended");
+  await expect(bands.nth(1)).toHaveCSS("fill", "rgb(2, 2, 2)");
+  await expect(bands.nth(2)).toHaveAttribute("aria-label", "Manual run, ended");
+  await expect(bands.nth(2)).toHaveCSS("fill", "rgb(3, 3, 3)");
+});
+
+test("the run list shows each logged run, newest first, with how it ended", async ({ page }) => {
+  const popup = await openPopup(page, { attributes: { run_log: RUN_LOG } });
+  const rows = popup.getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toHaveText(/20:40\s*Manual run\s*· 20 min · peak 61%\s*ended: time up/);
+  await expect(rows.nth(1)).toHaveText(
+    /18:40\s*Humid run\s*· 25 min · peak 68%\s*ended: back to the reference/,
+  );
+  await expect(rows.nth(2)).toHaveText(/15:28\s*Shower run\s*· 42 min · peak 90%\s*ended: settled/);
+});
+
+test("a logged run's row has its decision text as its tooltip", async ({ page }) => {
+  const popup = await openPopup(page, { attributes: { run_log: RUN_LOG } });
+  const rows = popup.getByRole("listitem");
+  await expect(rows.nth(0)).toHaveAttribute("title", "Off: manual run time of 20 min is up");
+  await expect(rows.nth(2)).toHaveAttribute("title", "Off: settled at 66%, 24% below the peak");
+});
+
+for (const [reason, words] of [
+  ["settled", "settled"],
+  ["back_to_reference", "back to the reference"],
+  ["not_helping", "not helping"],
+  ["not_clear_in_time", "not clear in time"],
+  ["time_up", "time up"],
+  ["extra_time_up", "extra time up"],
+  ["overall_cap", "overall cap"],
+  ["stopped", "stopped"],
+]) {
+  test(`a run that ended with ${reason} says "ended: ${words}"`, async ({ page }) => {
+    const popup = await openPopup(page, {
+      attributes: { run_log: [logged("shower", 90, 60, reason, "Off: …")] },
+    });
+    await expect(popup.getByRole("listitem")).toContainText(`ended: ${words}`);
+  });
+}
+
+test("the running run is listed above the logged runs", async ({ page }) => {
+  const popup = await openPopup(page, {
+    ...SHOWER_RUN,
+    attributes: { ...SHOWER_RUN.attributes, run_log: RUN_LOG },
+  });
+  const rows = popup.getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText("running");
+  await expect(rows.nth(1)).toContainText("Manual run");
+  await expect(popup.locator("svg rect.run")).toHaveCount(4);
+});
+
+test("a logged run without a peak leaves the peak out of its row", async ({ page }) => {
+  const popup = await openPopup(page, {
+    attributes: { run_log: [logged("manual", 90, 60, "stopped", "Off: stopped", null)] },
+  });
+  await expect(popup.getByRole("listitem")).toHaveText(/Manual run\s*· 30 min\s*ended: stopped/);
+});
+
+test("hovering a row points at its run on the graph", async ({ page }) => {
+  const popup = await openPopup(page, { attributes: { run_log: RUN_LOG } });
+  const humid = popup.locator("svg rect.run").nth(1);
+  await popup.getByRole("listitem").nth(1).hover();
+  await expect(humid).toHaveClass(/pointed/);
+  await expect(popup.locator("svg rect.run.pointed")).toHaveCount(1);
+  // The cursor sits on the run, and the tooltip names it.
+  const cursor = popup.locator("svg line.cursor");
+  const x = Number(await cursor.getAttribute("x1"));
+  const left = Number(await humid.getAttribute("x"));
+  expect(x).toBeGreaterThanOrEqual(left);
+  expect(x).toBeLessThanOrEqual(left + Number(await humid.getAttribute("width")));
+  await expect(popup.getByRole("tooltip")).toContainText("Humid run");
+
+  await page.mouse.move(0, 0);
+  await expect(popup.locator("svg rect.run.pointed")).toHaveCount(0);
+  await expect(popup.getByRole("tooltip")).toHaveCount(0);
+});
+
 /** Moves the pointer over the popup's graph, `fraction` of the way along. */
 async function hoverGraph(page: Page, fraction: number) {
   const box = (await historyPopup(page).locator("svg").boundingBox())!;

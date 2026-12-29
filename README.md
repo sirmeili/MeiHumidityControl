@@ -91,7 +91,7 @@ The card greys out when the humidity sensor is unavailable, and when its data is
 
 #### Tap, hold and double tap
 
-Set what they do in the card's editor, or with `tap_action`, `hold_action` and `double_tap_action`, as on Home Assistant's own cards. Each takes Home Assistant's standard actions (`more-info`, `toggle`, `navigate`, `url`, `perform-action`, `assist`, `none`) or `history`, which opens the history popup: the last 24 hours of bathroom and reference humidity, with the running run shaded and its stop line drawn. Hover the graph to read the values at any time. `more-info` opens the Status sensor's details.
+Set what they do in the card's editor, or with `tap_action`, `hold_action` and `double_tap_action`, as on Home Assistant's own cards. Each takes Home Assistant's standard actions (`more-info`, `toggle`, `navigate`, `url`, `perform-action`, `assist`, `none`) or `history`, which opens the history popup: the last 24 hours of bathroom and reference humidity, with each run in that time shaded in its status colour and listed underneath with its length, peak and why it ended (hover a row for the full decision). The running run's stop line is drawn too. Hover the graph to read the values at any time. `more-info` opens the Status sensor's details.
 
 | Gesture | Default |
 | --- | --- |
@@ -157,6 +157,7 @@ Other attributes:
 - `start_humidity`, `peak_humidity`, `stop_target` and `reference_humidity`.
 - `alert_sent` and `shower_run`.
 - `last_decision`: one sentence on why the fan did what it did, such as "Off: back within 5% of the bedroom".
+- `run_log`: the runs that ended in the last 24 hours, oldest first, for the history popup. Each has its `kind` (`shower`, `humid` or `manual`), `start`, `end`, `peak`, `end_reason` (such as `settled`, `back_to_reference` or `stopped`), the `decision` that ended it and `not_clearing_at`. It survives restarts and isn't recorded in Home Assistant's history.
 
 Status changes appear in the logbook.
 

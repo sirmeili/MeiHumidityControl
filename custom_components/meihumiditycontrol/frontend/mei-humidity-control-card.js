@@ -1342,6 +1342,50 @@ const RUN_KIND_LABELS = {
     humid: "Humid run",
     manual: "Manual run",
 };
+/** What a run log entry's end reason says in the run list: "ended: <words>". */
+const END_REASON_LABELS = {
+    settled: "settled",
+    back_to_reference: "back to the reference",
+    not_helping: "not helping",
+    not_clear_in_time: "not clear in time",
+    time_up: "time up",
+    extra_time_up: "extra time up",
+    overall_cap: "overall cap",
+    stopped: "stopped",
+    turned_off_by_hand: "turned off by hand",
+    hands_off: "hands off",
+    became_humid: "became a humid run",
+    became_shower: "became a shower run",
+};
+function isRunKind(v) {
+    return typeof v === "string" && v in RUN_KIND_LABELS;
+}
+/** The finished runs in the Status sensor's `run_log`, oldest first. Entries
+ * that aren't runs, or that can't be read, are left out. */
+function loggedRuns(view) {
+    const log = view.attributes.run_log;
+    if (!Array.isArray(log))
+        return [];
+    const runs = [];
+    for (const entry of log) {
+        if (!entry || !isRunKind(entry.kind))
+            continue;
+        const start = time(entry.start);
+        const end = time(entry.end);
+        if (start === undefined || end === undefined)
+            continue;
+        runs.push({
+            kind: entry.kind,
+            status: entry.kind,
+            start,
+            end,
+            peak: typeof entry.peak === "number" ? entry.peak : undefined,
+            endReason: typeof entry.end_reason === "string" ? entry.end_reason : undefined,
+            decision: typeof entry.decision === "string" ? entry.decision : undefined,
+        });
+    }
+    return runs.sort((a, b) => a.start - b.start);
+}
 /** The running run, from the Status sensor's attributes. */
 function runningRun(view) {
     if (!view.running)
@@ -1386,6 +1430,7 @@ class MeiHumidityControlHistory extends i {
     async showDialog(params) {
         this._params = params;
         this._hoverT = undefined;
+        this._pointed = undefined;
         this._humidity = new Series();
         this._reference = new Series();
         void this._readHistory(++this._opening);
@@ -1477,6 +1522,12 @@ class MeiHumidityControlHistory extends i {
     _pointerLeave() {
         this._hoverT = undefined;
     }
+    /** Hovering a row points at its run on the graph: the run's band is marked
+     * and the cursor and tooltip sit in its middle. */
+    _pointAt(run, now) {
+        this._pointed = run;
+        this._hoverT = run ? (run.start + (run.end ?? now)) / 2 : undefined;
+    }
     render() {
         const view = this._view;
         if (!view || !this._params || !this.hass)
@@ -1488,7 +1539,7 @@ class MeiHumidityControlHistory extends i {
         this._humidity.trim(from);
         this._reference.trim(from);
         const running = runningRun(view);
-        const runs = running ? [running] : [];
+        const runs = [...loggedRuns(view), ...(running ? [running] : [])];
         const stop = running ? attrNumber(view, "stop_target") : undefined;
         const humidityNow = view.greyedBecause === "humidity unavailable" ? undefined : view.humidity;
         const chart = humidityChart({
@@ -1535,7 +1586,7 @@ class MeiHumidityControlHistory extends i {
             @pointerleave=${this._pointerLeave}
           >
             ${grid.map((v) => w `<line class="grid" x1="0" x2=${W} y1=${chart.y(v)} y2=${chart.y(v)}></line>`)}
-            ${runs.map((run) => this._band(run, chart.x, now))}
+            ${runs.map((run) => this._band(run, chart.x, now, this._samePointed(run)))}
             ${chart.stopLine}
             ${chart.lines}
             ${this._hoverT === undefined
@@ -1572,12 +1623,12 @@ class MeiHumidityControlHistory extends i {
     </dialog>`;
     }
     /** A run's shading on the graph, in its status colour. */
-    _band(run, x, now) {
+    _band(run, x, now, pointed) {
         const x1 = Number(x(run.start));
         const x2 = Number(x(run.end ?? now));
         const label = `${RUN_KIND_LABELS[run.kind]}, ${run.end === undefined ? "running" : "ended"}`;
         return w `<rect
-      class="run status-${run.status} ${run.end === undefined ? "running" : ""}"
+      class="run status-${run.status} ${run.end === undefined ? "running" : ""} ${pointed ? "pointed" : ""}"
       x=${x1}
       y="0"
       width=${Math.max(x2 - x1, 0)}
@@ -1591,15 +1642,33 @@ class MeiHumidityControlHistory extends i {
         const details = [run.end === undefined ? `${length} so far` : length];
         if (run.peak !== undefined)
             details.push(`peak ${Math.round(run.peak)}%`);
-        return b `<li class="status-${run.status}">
+        const reason = run.endReason && (END_REASON_LABELS[run.endReason] ?? run.endReason);
+        return b `<li
+      class="status-${run.status}"
+      title=${run.decision ?? A}
+      @pointerenter=${() => this._pointAt(run, now)}
+      @pointerleave=${() => this._pointAt(undefined, now)}
+    >
       <span class="start">${this._time(run.start)}</span>
       <span class="dot"></span>
       <span class="what"
         ><span class="kind">${RUN_KIND_LABELS[run.kind]}</span>
         <span class="details">· ${details.join(" · ")}</span></span
       >
-      <span class="end">${run.end === undefined ? b `<span class="running">running</span>` : A}</span>
+      <span class="end"
+        >${run.end === undefined
+            ? b `<span class="running">running</span>`
+            : reason
+                ? `ended: ${reason}`
+                : A}</span
+      >
     </li>`;
+    }
+    /** Whether `run` is the run whose row the pointer is over. Runs are rebuilt
+     * on every render, so they are matched by kind and start. */
+    _samePointed(run) {
+        const p = this._pointed;
+        return !!p && p.kind === run.kind && p.start === run.start;
     }
     /** The readings and run at the time the pointer is over. */
     _tooltip(names, runs, now) {
@@ -1627,6 +1696,7 @@ MeiHumidityControlHistory.properties = {
     hass: { attribute: false },
     _params: { state: true },
     _hoverT: { state: true },
+    _pointed: { state: true },
 };
 MeiHumidityControlHistory.styles = [
     statusColors,
@@ -1741,6 +1811,9 @@ MeiHumidityControlHistory.styles = [
       .run.running {
         fill-opacity: 0.35;
       }
+      .run.pointed {
+        fill-opacity: 0.55;
+      }
       .status-shower {
         --mhc-run: var(--mhc-shower);
       }
@@ -1838,6 +1911,12 @@ MeiHumidityControlHistory.styles = [
         padding: 8px;
         border-top: 1px solid var(--divider-color, #e0e0e0);
         font-size: 14px;
+      }
+      li[title] {
+        cursor: default;
+      }
+      li:hover {
+        background: color-mix(in srgb, var(--mhc-run) 10%, transparent);
       }
       .start {
         color: var(--secondary-text-color);
