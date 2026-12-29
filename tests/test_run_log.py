@@ -222,6 +222,128 @@ def test_entries_drop_off_once_they_ended_more_than_24_hours_ago():
     assert [e["start"] for e in run_log(room)] == [first["start"] + timedelta(minutes=30)]
 
 
+# -- runs that end outside the usual end ---------------------------------------------
+
+
+def test_a_manual_run_that_becomes_a_shower_run_is_logged_and_the_shower_run_follows():
+    room = settled_room(Tuning(manual_run_time=20, hard_limit=80), humidity=50)
+    room.fan_turned_on()
+    started = room.now
+    room.play(5, 50)
+    room.play(15, 82)  # above the hard limit when the manual run's time is up
+    assert room.status.value == "shower"
+    converted = room.status.attributes["started_at"]
+
+    [entry] = run_log(room)
+    assert entry["kind"] == "manual"
+    assert entry["start"] == started
+    assert entry["end"] == converted
+    assert entry["peak"] == 82
+    assert entry["end_reason"] == "became_shower"
+    assert entry["decision"] == "Manual run time up, humidity 82% is above the 80% limit"
+
+    room.press_stop()
+    assert [(e["kind"], e["start"], e["end_reason"]) for e in run_log(room)] == [
+        ("manual", started, "became_shower"),
+        ("shower", converted, "stopped"),
+    ]
+
+
+def test_a_manual_run_that_becomes_a_humid_run_is_logged():
+    room = Bathroom(Tuning(manual_run_time=20, above_reference_to_start=10), BEDROOM)
+    room.reference(45)
+    room.humidity(60)
+    room.play(10, 60)
+    room.fan_turned_on()
+    room.play(20, 60)
+    assert room.status.value == "humid"
+
+    [entry] = run_log(room)
+    assert entry["kind"] == "manual"
+    assert entry["end"] == room.status.attributes["started_at"]
+    assert entry["end_reason"] == "became_humid"
+    assert entry["decision"] == "Manual run time up, humidity 60% is 15% above the bedroom"
+
+
+def test_a_run_ended_by_turning_the_fan_off_by_hand_is_logged():
+    room = settled_room()
+    room.play(13, ramp(60, 2, top=85))
+    started = room.status.attributes["started_at"]
+    room.fan_turned_off()
+
+    [entry] = run_log(room)
+    assert entry["kind"] == "shower"
+    assert entry["start"] == started
+    assert entry["end"] == room.now
+    assert entry["peak"] == 85
+    assert entry["end_reason"] == "turned_off_by_hand"
+    assert entry["decision"] == "Off: turned off by hand"
+
+
+def test_turning_automatic_control_off_during_a_run_logs_the_run_and_a_hands_off_stretch():
+    room = settled_room()
+    room.play(13, ramp(60, 2, top=85))
+    started = room.status.attributes["started_at"]
+    room.automatic_control(False)
+    hands_off = room.now
+
+    run, stretch = run_log(room)
+    assert run["kind"] == "shower"
+    assert run["start"] == started
+    assert run["end"] == hands_off
+    assert run["peak"] == 85
+    assert run["end_reason"] == "hands_off"
+    assert run["decision"] == "Hands off: automatic control turned off"
+    assert stretch == {
+        "kind": "hands_off",
+        "start": hands_off,
+        "end": None,  # still hands off
+        "peak": None,
+        "end_reason": None,
+        "decision": None,
+        "not_clearing_at": None,
+    }
+
+
+def test_a_hands_off_stretch_ends_when_automatic_control_is_back_on():
+    room = settled_room()
+    room.automatic_control(False)
+    hands_off = room.now
+    room.play(60, 60)
+    room.automatic_control(True)
+
+    [stretch] = run_log(room)
+    assert stretch["kind"] == "hands_off"
+    assert stretch["start"] == hands_off
+    assert stretch["end"] == hands_off + timedelta(minutes=60)
+
+
+def test_a_hands_off_stretch_still_going_is_kept_however_long_ago_it_started():
+    room = settled_room()
+    room.automatic_control(False)
+    hands_off = room.now
+    room.wait(30 * 3600)
+    room.tick()
+
+    [stretch] = run_log(room)
+    assert stretch["start"] == hands_off
+    assert stretch["end"] is None
+
+
+def test_a_hands_off_stretch_drops_off_24_hours_after_it_ended():
+    room = settled_room()
+    room.automatic_control(False)
+    room.play(10, 60)
+    room.automatic_control(True)
+    room.wait(24 * 3600)
+    room.tick()
+    assert len(run_log(room)) == 1
+
+    room.wait(30)
+    room.tick()
+    assert run_log(room) == []
+
+
 # -- restarts -------------------------------------------------------------------------
 
 
@@ -246,3 +368,20 @@ def test_a_state_saved_without_a_run_log_loads_with_an_empty_one():
     _, _, status = step(load_state(saved), Started(fan_on=False), room.now, Tuning(), Config())
 
     assert status.attributes["run_log"] == []
+
+
+
+def test_a_hands_off_stretch_survives_a_restart_and_ends_after_it():
+    room = settled_room()
+    room.automatic_control(False)
+    hands_off = room.now
+    room.restart(down_for=5)
+    assert [(e["kind"], e["start"], e["end"]) for e in run_log(room)] == [
+        ("hands_off", hands_off, None)
+    ]
+    assert room.status.value == "hands_off"
+
+    room.automatic_control(True)
+
+    [stretch] = run_log(room)
+    assert stretch["end"] == room.now

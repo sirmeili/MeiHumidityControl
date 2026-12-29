@@ -122,7 +122,7 @@ class LogEntry:
 
     kind: str  # a RunKind value, or "hands_off"
     start: float
-    end: float
+    end: float | None  # None: a hands-off stretch still going
     peak: float | None = None
     end_reason: EndReason | None = None
     decision: str | None = None
@@ -130,6 +130,7 @@ class LogEntry:
 
 
 RUN_LOG_KEEPS = 24 * 3600  # seconds: entries that ended longer ago are dropped
+HANDS_OFF = "hands_off"  # the kind of a run log entry for a stretch of hands off
 
 
 @dataclass
@@ -256,8 +257,10 @@ def step(
         if event.on and s.run is None:
             _start_manual(s, t, "On: turned on by hand", actions, fan_on=False)
         elif not event.on and s.run is not None:
+            decision = "Off: turned off by hand"
+            _log_run(s, t, EndReason.TURNED_OFF_BY_HAND, decision)
             s.run = None
-            s.last_decision = "Off: turned off by hand"
+            s.last_decision = decision
     elif isinstance(event, RunPressed):
         if s.run is None:
             _start_manual(s, t, "On: Run pressed", actions, fan_on=True)
@@ -281,7 +284,9 @@ def step(
             if isinstance(action, (FanOn, FanOff)):
                 s.owed = isinstance(action, FanOn)
 
-    s.run_log = [entry for entry in s.run_log if t - entry.end <= RUN_LOG_KEEPS]
+    s.run_log = [
+        entry for entry in s.run_log if entry.end is None or t - entry.end <= RUN_LOG_KEEPS
+    ]
 
     return s, actions, _status(s, now, rate, tuning, config)
 
@@ -473,6 +478,8 @@ def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> 
 
 def _convert(s, t, humidity, reason, decision, kind=RunKind.SHOWER) -> None:
     """End the manual run and begin a new one in its place; the fan stays on."""
+    became = EndReason.BECAME_HUMID if kind is RunKind.HUMID else EndReason.BECAME_SHOWER
+    _log_run(s, t, became, decision)
     s.run = _new_run(
         s,
         reason=reason,
@@ -516,11 +523,19 @@ def _automatic_control(s, t, event) -> None:
     if event.on == s.automatic:
         return
     s.automatic = event.on
-    s.run = None
     if not event.on:
+        decision = "Hands off: automatic control turned off"
+        if s.run is not None:
+            _log_run(s, t, EndReason.HANDS_OFF, decision)
+        s.run_log.append(LogEntry(kind=HANDS_OFF, start=t, end=None))
+        s.run = None
         s.owed = None  # hands off switches nothing
-        s.last_decision = "Hands off: automatic control turned off"
+        s.last_decision = decision
         return
+    for entry in s.run_log:
+        if entry.kind == HANDS_OFF and entry.end is None:
+            entry.end = t
+    s.run = None
     # Start conditions are judged afresh from here, like triggers set up now.
     s.fast_rise, s.hard_limit, s.above_reference = StartClock(), StartClock(), StartClock()
     if event.fan_on:

@@ -157,7 +157,7 @@ Other attributes:
 - `start_humidity`, `peak_humidity`, `stop_target` and `reference_humidity`.
 - `alert_sent` and `shower_run`.
 - `last_decision`: one sentence on why the fan did what it did, such as "Off: back within 5% of the bedroom".
-- `run_log`: the runs that ended in the last 24 hours, oldest first, for the history popup. Each has its `kind` (`shower`, `humid` or `manual`), `start`, `end`, `peak`, `end_reason` (such as `settled`, `back_to_reference` or `stopped`), the `decision` that ended it and `not_clearing_at`. It survives restarts and isn't recorded in Home Assistant's history.
+- `run_log`: the runs and hands-off stretches that ended in the last 24 hours, oldest first, for the history popup. Each run has its `kind` (`shower`, `humid` or `manual`), `start`, `end`, `peak`, `end_reason` (`settled`, `back_to_reference`, `not_helping`, `not_clear_in_time`, `time_up`, `extra_time_up`, `overall_cap`, `stopped`, `turned_off_by_hand`, `hands_off`, `became_humid` or `became_shower`), the `decision` that ended it and `not_clearing_at`. A hands-off stretch has `kind` `hands_off` and only a `start` and `end`; while still hands off its `end` is empty. It survives restarts and isn't recorded in Home Assistant's history.
 
 Status changes appear in the logbook.
 

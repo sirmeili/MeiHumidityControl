@@ -50,3 +50,28 @@ async def test_the_run_log_survives_a_reload(hass: HomeAssistant, clock: Clock) 
     await hass.async_block_till_done()
 
     assert hass.states.get(STATUS).attributes["run_log"] == before
+
+
+async def test_a_hands_off_stretch_still_going_shows_with_no_end_and_survives_a_reload(
+    hass: HomeAssistant, clock: Clock
+) -> None:
+    async_mock_service(hass, "fan", "turn_on")
+    async_mock_service(hass, "fan", "turn_off")
+    set_humidity(hass, 55)
+    hass.states.async_set("fan.bath_fan", "off")
+    entry = await add_helper(hass)
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.master_bath_automatic_control"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    [stretch] = hass.states.get(STATUS).attributes["run_log"]
+    assert stretch["kind"] == "hands_off"
+    assert stretch["start"] is not None
+    assert stretch["end"] is None
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(STATUS).attributes["run_log"] == [stretch]
