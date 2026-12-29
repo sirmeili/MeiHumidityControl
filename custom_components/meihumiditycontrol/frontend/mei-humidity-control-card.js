@@ -558,40 +558,50 @@ const gaugeStyles = i$3 `
   }
 `;
 
-// The graph layout: the helper's name and status, the humidity now, and a small
-// graph of the last 60 minutes of humidity and reference from Home Assistant's
-// history, with the current run shaded and the stop line drawn.
-const GRAPH_MINUTES = 60;
-const WINDOW_MS = GRAPH_MINUTES * 60 * 1000;
-/** The graph's drawing box; the SVG stretches it to the card's width. */
-const W = 240;
-const H = 64;
-/** The humidity scale spans at least this many points, so a quiet hour
+// The humidity chart's drawing, for any time window: the bathroom humidity and
+// reference series (history read once, then live readings), their lines (broken
+// where a reading was unavailable, the last reading carried on to the window's
+// end), the stop line, the paused-reference style and the humidity scale. The
+// Graph layout draws its last hour with it; callers add their own run shading
+// underneath using the chart's `x`.
+/** The humidity scale spans at least this many points, so a quiet stretch
  * doesn't look like a storm. */
 const MIN_SPAN = 20;
+/** A state as a number, or undefined if it isn't one (unavailable, unknown). */
 function number(state) {
     if (state === undefined)
         return undefined;
     const v = Number.parseFloat(state);
     return Number.isFinite(v) ? v : undefined;
 }
+/** An ISO timestamp as milliseconds, or undefined if it isn't one. */
 function time(value) {
     if (typeof value !== "string")
         return undefined;
     const t = Date.parse(value);
     return Number.isNaN(t) ? undefined : t;
 }
-function attr(view, name, kind) {
-    const v = view.attributes[name];
-    return typeof v === kind ? v : undefined;
-}
-/** A sensor's history as points; non-numbers (unavailable) break the line. */
-function toPoints(states) {
+/** A sensor's history as readings; non-numbers (unavailable) break the line. */
+function toReadings(states) {
     return (states ?? []).map((s) => {
         const v = number(s.s);
         const t = (s.lu ?? s.lc ?? 0) * 1000;
         return v === undefined ? null : { t, v };
     });
+}
+/** Reads the sensors' history from `from` to `to` from Home Assistant's
+ * recorder, as readings per entity. Throws if it can't (no recorder, no access). */
+async function readHistory(hass, entityIds, from, to) {
+    const history = await hass.callWS({
+        type: "history/history_during_period",
+        start_time: new Date(from).toISOString(),
+        end_time: new Date(to).toISOString(),
+        entity_ids: entityIds,
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+    });
+    return Object.fromEntries(entityIds.map((id) => [id, toReadings(history[id])]));
 }
 /** Keeps one sensor's series: the history read once, then the live state
  * appended whenever the card renders with a newer one. */
@@ -615,8 +625,9 @@ class Series {
         const v = number(state.state);
         this.points.push(v === undefined ? null : { t, v });
     }
+    /** Drops readings before `from`, keeping the last one before it: the line
+     * starts at its value. */
     trim(from) {
-        // Keep the last point before the window: the line starts at its value.
         let first = 0;
         for (let i = 0; i < this.points.length; i++) {
             const p = this.points[i];
@@ -625,6 +636,94 @@ class Series {
         }
         this.points = this.points.slice(first);
     }
+}
+/** Lays out the humidity chart for a time window. Style it with
+ * `humidityChartStyles`. */
+function humidityChart(input) {
+    const { from, to, width: W, height: H, stop } = input;
+    const span = to - from;
+    // The humidity scale: everything drawn, padded, at least MIN_SPAN tall.
+    const values = [...input.humidity, ...input.reference].flatMap((p) => (p ? [p.v] : []));
+    if (stop !== undefined)
+        values.push(stop);
+    values.push(...(input.include ?? []));
+    let lo = values.length ? Math.min(...values) - 3 : 40;
+    let hi = values.length ? Math.max(...values) + 3 : 90;
+    if (hi - lo < MIN_SPAN) {
+        const mid = (hi + lo) / 2;
+        lo = mid - MIN_SPAN / 2;
+        hi = mid + MIN_SPAN / 2;
+    }
+    const x = (t) => (Math.max(0, Math.min(1, (t - from) / span)) * W).toFixed(1);
+    const y = (v) => (H - ((v - lo) / (hi - lo)) * H).toFixed(1);
+    const stopLine = stop !== undefined
+        ? w `<line class="stop" x1="0" x2=${W} y1=${y(stop)} y2=${y(stop)}></line>`
+        : A;
+    const lines = [
+        ...paths(input.reference, to, x, y).map((d) => w `<path class="reference ${input.referencePaused ? "paused" : ""}" d=${d}></path>`),
+        ...paths(input.humidity, to, x, y).map((d) => w `<path class="humidity" d=${d}></path>`),
+    ];
+    return { x, y, stopLine, lines };
+}
+/** The series as SVG paths: straight between readings, the last one carried on
+ * to `end`; a gap (unavailable) breaks the line. */
+function paths(points, end, x, y) {
+    const out = [];
+    let d = "";
+    for (const p of points) {
+        if (!p) {
+            if (d)
+                out.push(d);
+            d = "";
+        }
+        else {
+            d += `${d ? " L" : "M"}${x(p.t)},${y(p.v)}`;
+        }
+    }
+    if (d)
+        out.push(`${d} H${x(end)}`);
+    return out;
+}
+/** The chart's line styles: the stop line, the reference (and its paused
+ * style) and the humidity. */
+const humidityChartStyles = i$3 `
+  .stop {
+    stroke: var(--mhc-stop-color, var(--success-color, #43a047));
+    stroke-width: 1;
+    stroke-dasharray: 4 4;
+    vector-effect: non-scaling-stroke;
+  }
+  path {
+    fill: none;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .reference {
+    stroke: var(--secondary-text-color);
+    stroke-width: 1.5;
+  }
+  .reference.paused {
+    stroke-dasharray: 2 3;
+    opacity: 0.6;
+  }
+  .humidity {
+    stroke: var(--mhc-color);
+    stroke-width: 2.5;
+  }
+`;
+
+// The graph layout: the helper's name and status, the humidity now, and a small
+// graph of the last 60 minutes of humidity and reference from Home Assistant's
+// history, with the current run shaded and the stop line drawn.
+const GRAPH_MINUTES = 60;
+const WINDOW_MS = GRAPH_MINUTES * 60 * 1000;
+/** The graph's drawing box; the SVG stretches it to the card's width. */
+const W = 240;
+const H = 64;
+function attr(view, name, kind) {
+    const v = view.attributes[name];
+    return typeof v === kind ? v : undefined;
 }
 class MeiHumidityControlGraph extends i {
     constructor() {
@@ -664,21 +763,13 @@ class MeiHumidityControlGraph extends i {
             return;
         const now = Date.now();
         try {
-            const history = await this.hass.callWS({
-                type: "history/history_during_period",
-                start_time: new Date(now - WINDOW_MS).toISOString(),
-                end_time: new Date(now).toISOString(),
-                entity_ids: ids,
-                minimal_response: true,
-                no_attributes: true,
-                significant_changes_only: false,
-            });
+            const history = await readHistory(this.hass, ids, now - WINDOW_MS, now);
             if (key !== this._readFor)
                 return; // the sensors changed meanwhile
             if (humidity)
-                this._humidity.set(toPoints(history[humidity]));
+                this._humidity.set(history[humidity]);
             if (reference)
-                this._reference.set(toPoints(history[reference]));
+                this._reference.set(history[reference]);
             this.requestUpdate();
         }
         catch (err) {
@@ -699,25 +790,18 @@ class MeiHumidityControlGraph extends i {
         const humidity = view.greyedBecause === "humidity unavailable" ? undefined : (view.humidity ?? sensorNow);
         const stop = view.running ? attr(view, "stop_target", "number") : undefined;
         const startedAt = view.running ? time(view.attributes.started_at) : undefined;
-        // The humidity scale: everything drawn, padded, at least MIN_SPAN tall.
-        const values = [
-            ...this._humidity.points,
-            ...this._reference.points,
-        ].flatMap((p) => (p ? [p.v] : []));
-        if (stop !== undefined)
-            values.push(stop);
-        if (humidity !== undefined)
-            values.push(humidity);
-        let lo = values.length ? Math.min(...values) - 3 : 40;
-        let hi = values.length ? Math.max(...values) + 3 : 90;
-        if (hi - lo < MIN_SPAN) {
-            const mid = (hi + lo) / 2;
-            lo = mid - MIN_SPAN / 2;
-            hi = mid + MIN_SPAN / 2;
-        }
-        const x = (t) => (Math.max(0, Math.min(1, (t - from) / WINDOW_MS)) * W).toFixed(1);
-        const y = (v) => (H - ((v - lo) / (hi - lo)) * H).toFixed(1);
-        const runX = startedAt !== undefined ? Number(x(startedAt)) : undefined;
+        const chart = humidityChart({
+            from,
+            to: now,
+            width: W,
+            height: H,
+            humidity: this._humidity.points,
+            reference: this._reference.points,
+            referencePaused: view.referencePaused,
+            stop,
+            include: humidity === undefined ? [] : [humidity],
+        });
+        const runX = startedAt !== undefined ? Number(chart.x(startedAt)) : undefined;
         const subtitle = this._subtitle(view, this.names.reference, humidity);
         // The paused note's tooltip says what is pausing the reference.
         const subtitleTitle = (!view.greyedBecause && referencePausedByText(view)) || subtitle;
@@ -745,11 +829,8 @@ class MeiHumidityControlGraph extends i {
           ${runX !== undefined
             ? w `<rect class="run" x=${runX} y="0" width=${W - runX} height=${H}></rect>`
             : A}
-          ${stop !== undefined
-            ? w `<line class="stop" x1="0" x2=${W} y1=${y(stop)} y2=${y(stop)}></line>`
-            : A}
-          ${paths(this._reference.points, now, x, y).map((d) => w `<path class="reference ${view.referencePaused ? "paused" : ""}" d=${d}></path>`)}
-          ${paths(this._humidity.points, now, x, y).map((d) => w `<path class="humidity" d=${d}></path>`)}
+          ${chart.stopLine}
+          ${chart.lines}
         </svg>
         <div class="legend">
           <span>−${GRAPH_MINUTES} min</span>
@@ -789,7 +870,7 @@ MeiHumidityControlGraph.properties = {
     view: { attribute: false },
     names: { attribute: false },
 };
-MeiHumidityControlGraph.styles = i$3 `
+MeiHumidityControlGraph.styles = [humidityChartStyles, i$3 `
     :host {
       display: block;
       height: 100%;
@@ -865,30 +946,6 @@ MeiHumidityControlGraph.styles = i$3 `
     .run {
       fill: var(--mhc-soft);
     }
-    .stop {
-      stroke: var(--mhc-stop-color, var(--success-color, #43a047));
-      stroke-width: 1;
-      stroke-dasharray: 4 4;
-      vector-effect: non-scaling-stroke;
-    }
-    path {
-      fill: none;
-      stroke-linejoin: round;
-      stroke-linecap: round;
-      vector-effect: non-scaling-stroke;
-    }
-    .reference {
-      stroke: var(--secondary-text-color);
-      stroke-width: 1.5;
-    }
-    .reference.paused {
-      stroke-dasharray: 2 3;
-      opacity: 0.6;
-    }
-    .humidity {
-      stroke: var(--mhc-color);
-      stroke-width: 2.5;
-    }
     .legend {
       display: flex;
       justify-content: space-between;
@@ -911,26 +968,7 @@ MeiHumidityControlGraph.styles = i$3 `
     :host([greyed]) .graph {
       opacity: 0.6;
     }
-  `;
-/** The series as SVG paths: straight between readings, the last one carried on
- * to now; a gap (unavailable) breaks the line. */
-function paths(points, now, x, y) {
-    const out = [];
-    let d = "";
-    for (const p of points) {
-        if (!p) {
-            if (d)
-                out.push(d);
-            d = "";
-        }
-        else {
-            d += `${d ? " L" : "M"}${x(p.t)},${y(p.v)}`;
-        }
-    }
-    if (d)
-        out.push(`${d} H${x(now)}`);
-    return out;
-}
+  `];
 if (!customElements.get("mei-humidity-control-graph")) {
     customElements.define("mei-humidity-control-graph", MeiHumidityControlGraph);
 }

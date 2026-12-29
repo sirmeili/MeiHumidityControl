@@ -4,7 +4,8 @@
 
 import { LitElement, css, html, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 
-import type { HassHistoryState, HomeAssistant } from "./hass";
+import type { HomeAssistant } from "./hass";
+import { humidityChart, humidityChartStyles, number, readHistory, Series, time } from "./humidity-chart";
 import type { CardNames } from "./names";
 import { minutes, PAUSED_NOTE, referencePausedByText, type StatusView } from "./status";
 
@@ -13,72 +14,10 @@ const WINDOW_MS = GRAPH_MINUTES * 60 * 1000;
 /** The graph's drawing box; the SVG stretches it to the card's width. */
 const W = 240;
 const H = 64;
-/** The humidity scale spans at least this many points, so a quiet hour
- * doesn't look like a storm. */
-const MIN_SPAN = 20;
-
-interface Point {
-  t: number;
-  v: number;
-}
-
-function number(state: string | undefined): number | undefined {
-  if (state === undefined) return undefined;
-  const v = Number.parseFloat(state);
-  return Number.isFinite(v) ? v : undefined;
-}
-
-function time(value: unknown): number | undefined {
-  if (typeof value !== "string") return undefined;
-  const t = Date.parse(value);
-  return Number.isNaN(t) ? undefined : t;
-}
 
 function attr<T>(view: StatusView, name: string, kind: "string" | "number"): T | undefined {
   const v = view.attributes[name];
   return typeof v === kind ? (v as T) : undefined;
-}
-
-/** A sensor's history as points; non-numbers (unavailable) break the line. */
-function toPoints(states: HassHistoryState[] | undefined): (Point | null)[] {
-  return (states ?? []).map((s) => {
-    const v = number(s.s);
-    const t = (s.lu ?? s.lc ?? 0) * 1000;
-    return v === undefined ? null : { t, v };
-  });
-}
-
-/** Keeps one sensor's series: the history read once, then the live state
- * appended whenever the card renders with a newer one. */
-class Series {
-  points: (Point | null)[] = [];
-  private lastT = 0;
-
-  set(history: (Point | null)[]) {
-    const end = Math.max(0, ...history.map((p) => p?.t ?? 0));
-    const live = this.points.filter((p) => p !== null && p.t > end);
-    this.points = [...history, ...live];
-    this.lastT = Math.max(this.lastT, ...this.points.map((p) => p?.t ?? 0));
-  }
-
-  push(hass: HomeAssistant, entityId: string) {
-    const state = hass.states[entityId];
-    const t = time(state?.last_updated);
-    if (!state || t === undefined || t <= this.lastT) return;
-    this.lastT = t;
-    const v = number(state.state);
-    this.points.push(v === undefined ? null : { t, v });
-  }
-
-  trim(from: number) {
-    // Keep the last point before the window: the line starts at its value.
-    let first = 0;
-    for (let i = 0; i < this.points.length; i++) {
-      const p = this.points[i];
-      if (p && p.t <= from) first = i;
-    }
-    this.points = this.points.slice(first);
-  }
 }
 
 class MeiHumidityControlGraph extends LitElement {
@@ -125,18 +64,10 @@ class MeiHumidityControlGraph extends LitElement {
     if (!ids.length || !this.hass) return;
     const now = Date.now();
     try {
-      const history = await this.hass.callWS<Record<string, HassHistoryState[]>>({
-        type: "history/history_during_period",
-        start_time: new Date(now - WINDOW_MS).toISOString(),
-        end_time: new Date(now).toISOString(),
-        entity_ids: ids,
-        minimal_response: true,
-        no_attributes: true,
-        significant_changes_only: false,
-      });
+      const history = await readHistory(this.hass, ids, now - WINDOW_MS, now);
       if (key !== this._readFor) return; // the sensors changed meanwhile
-      if (humidity) this._humidity.set(toPoints(history[humidity]));
-      if (reference) this._reference.set(toPoints(history[reference]));
+      if (humidity) this._humidity.set(history[humidity]);
+      if (reference) this._reference.set(history[reference]);
       this.requestUpdate();
     } catch (err) {
       // No recorder, or no access: the graph fills from live states instead.
@@ -158,24 +89,19 @@ class MeiHumidityControlGraph extends LitElement {
     const stop = view.running ? attr<number>(view, "stop_target", "number") : undefined;
     const startedAt = view.running ? time(view.attributes.started_at) : undefined;
 
-    // The humidity scale: everything drawn, padded, at least MIN_SPAN tall.
-    const values = [
-      ...this._humidity.points,
-      ...this._reference.points,
-    ].flatMap((p) => (p ? [p.v] : []));
-    if (stop !== undefined) values.push(stop);
-    if (humidity !== undefined) values.push(humidity);
-    let lo = values.length ? Math.min(...values) - 3 : 40;
-    let hi = values.length ? Math.max(...values) + 3 : 90;
-    if (hi - lo < MIN_SPAN) {
-      const mid = (hi + lo) / 2;
-      lo = mid - MIN_SPAN / 2;
-      hi = mid + MIN_SPAN / 2;
-    }
-    const x = (t: number) => (Math.max(0, Math.min(1, (t - from) / WINDOW_MS)) * W).toFixed(1);
-    const y = (v: number) => (H - ((v - lo) / (hi - lo)) * H).toFixed(1);
+    const chart = humidityChart({
+      from,
+      to: now,
+      width: W,
+      height: H,
+      humidity: this._humidity.points,
+      reference: this._reference.points,
+      referencePaused: view.referencePaused,
+      stop,
+      include: humidity === undefined ? [] : [humidity],
+    });
 
-    const runX = startedAt !== undefined ? Number(x(startedAt)) : undefined;
+    const runX = startedAt !== undefined ? Number(chart.x(startedAt)) : undefined;
     const subtitle = this._subtitle(view, this.names.reference, humidity);
     // The paused note's tooltip says what is pausing the reference.
     const subtitleTitle =
@@ -205,15 +131,8 @@ class MeiHumidityControlGraph extends LitElement {
           ${runX !== undefined
             ? svg`<rect class="run" x=${runX} y="0" width=${W - runX} height=${H}></rect>`
             : nothing}
-          ${stop !== undefined
-            ? svg`<line class="stop" x1="0" x2=${W} y1=${y(stop)} y2=${y(stop)}></line>`
-            : nothing}
-          ${paths(this._reference.points, now, x, y).map(
-            (d) => svg`<path class="reference ${view.referencePaused ? "paused" : ""}" d=${d}></path>`,
-          )}
-          ${paths(this._humidity.points, now, x, y).map(
-            (d) => svg`<path class="humidity" d=${d}></path>`,
-          )}
+          ${chart.stopLine}
+          ${chart.lines}
         </svg>
         <div class="legend">
           <span>−${GRAPH_MINUTES} min</span>
@@ -245,7 +164,7 @@ class MeiHumidityControlGraph extends LitElement {
     return "";
   }
 
-  static styles = css`
+  static styles = [humidityChartStyles, css`
     :host {
       display: block;
       height: 100%;
@@ -321,30 +240,6 @@ class MeiHumidityControlGraph extends LitElement {
     .run {
       fill: var(--mhc-soft);
     }
-    .stop {
-      stroke: var(--mhc-stop-color, var(--success-color, #43a047));
-      stroke-width: 1;
-      stroke-dasharray: 4 4;
-      vector-effect: non-scaling-stroke;
-    }
-    path {
-      fill: none;
-      stroke-linejoin: round;
-      stroke-linecap: round;
-      vector-effect: non-scaling-stroke;
-    }
-    .reference {
-      stroke: var(--secondary-text-color);
-      stroke-width: 1.5;
-    }
-    .reference.paused {
-      stroke-dasharray: 2 3;
-      opacity: 0.6;
-    }
-    .humidity {
-      stroke: var(--mhc-color);
-      stroke-width: 2.5;
-    }
     .legend {
       display: flex;
       justify-content: space-between;
@@ -367,29 +262,7 @@ class MeiHumidityControlGraph extends LitElement {
     :host([greyed]) .graph {
       opacity: 0.6;
     }
-  `;
-}
-
-/** The series as SVG paths: straight between readings, the last one carried on
- * to now; a gap (unavailable) breaks the line. */
-function paths(
-  points: (Point | null)[],
-  now: number,
-  x: (t: number) => string,
-  y: (v: number) => string,
-): string[] {
-  const out: string[] = [];
-  let d = "";
-  for (const p of points) {
-    if (!p) {
-      if (d) out.push(d);
-      d = "";
-    } else {
-      d += `${d ? " L" : "M"}${x(p.t)},${y(p.v)}`;
-    }
-  }
-  if (d) out.push(`${d} H${x(now)}`);
-  return out;
+  `];
 }
 
 if (!customElements.get("mei-humidity-control-graph")) {
