@@ -13,7 +13,7 @@ from custom_components.meihumiditycontrol.core import (
     Tuning,
 )
 
-from driver import Bathroom, ramp
+from driver import T0, Bathroom, ramp
 
 
 def settled_room(tuning=None, humidity=60):
@@ -122,6 +122,66 @@ def test_a_second_shower_restarts_the_alert_clock():
     assert alert.minutes_since_shower_ended == pytest.approx(45, abs=0.5)
 
 
+def test_the_alert_counts_from_the_end_of_a_second_shower_below_the_first_ones_peak():
+    room = settled_room(Tuning(alert_after_shower=45))
+    shower_then_plateau(room, peak=85, plateau=81)
+    room.play(30, 81)
+    room.play(3, ramp(81, 1))  # up to 84: a second shower
+    room.humidity(82)
+    second_ended = room.minutes
+    room.play(44, 82)
+    assert alerts(room) == []
+
+    room.play(2, 82)
+
+    [(t, alert)] = alerts(room)
+    assert t == pytest.approx(second_ended + 45, abs=0.5)
+    assert alert.minutes_since_shower_ended == pytest.approx(45, abs=0.5)
+
+
+def test_a_second_shower_after_the_alert_makes_it_a_normal_shower_run_again():
+    room = settled_room(Tuning(alert_after_shower=45, extra_run_time_after_alert=60))
+    shower_then_plateau(room, peak=85, plateau=81)
+    room.play(50, 81)
+    [(first, _)] = alerts(room)
+    assert room.status.value == "not_clearing"
+
+    room.play(3, ramp(81, 1))  # up to 84: a second shower, below the first one's peak
+    assert room.status.value == "shower"
+    assert room.status.attributes["alert_sent"] is False
+    assert room.status.attributes["not_clearing_at"] is None
+
+    room.humidity(81.5)
+    second_ended = room.minutes
+    room.play(100, 81.5)
+    assert room.minutes > first + 60  # past the end of the first alert's extra run time
+
+    [_, (second, alert)] = alerts(room)
+    assert second == pytest.approx(second_ended + 45, abs=0.5)
+    assert alert.minutes_since_shower_ended == pytest.approx(45, abs=0.5)
+    assert room.times_of(FanOff) == []
+
+    room.play(10, 81.5)
+    assert room.times_of(FanOff) == [pytest.approx(second + 60, abs=0.5)]
+    [entry] = room.status.attributes["run_log"]
+    assert entry["peak"] == 85
+    assert entry["not_clearing_at"] == T0 + timedelta(minutes=second)
+
+
+def test_a_run_that_clears_after_a_second_shower_is_not_logged_as_not_clearing():
+    room = settled_room(Tuning(alert_after_shower=45))
+    shower_then_plateau(room, peak=85, plateau=81)
+    room.play(50, 81)
+    assert len(alerts(room)) == 1
+    room.play(3, ramp(81, 1))  # a second shower
+    room.play(12, ramp(84, -1))
+    room.play(15, 72)
+
+    [entry] = room.status.attributes["run_log"]
+    assert entry["end_reason"] == "settled"
+    assert entry["not_clearing_at"] is None
+
+
 # -- the overall cap ----------------------------------------------------------
 
 
@@ -152,6 +212,31 @@ def test_the_overall_cap_ends_the_extra_run_time_without_a_second_alert():
     [(alerted, alert)] = alerts(room)
     assert alert.minutes_more == pytest.approx(fan_on + 180 - alerted, abs=0.5)
     assert room.times_of(FanOff) == [pytest.approx(fan_on + 180, abs=0.5)]
+
+
+def test_a_second_shower_does_not_move_the_overall_cap():
+    room = settled_room(Tuning(never_run_longer_than=60))
+    shower_then_plateau(room, peak=85, plateau=81)
+    [fan_on] = room.times_of(FanOn)
+    room.play(20, 81)
+    room.play(3, ramp(81, 1))  # a second shower
+    assert room.status.attributes["peak_humidity"] == 84
+    room.play(60, 84)
+
+    assert room.times_of(FanOff) == [pytest.approx(fan_on + 60, abs=0.5)]
+
+
+def test_extend_presses_still_count_after_a_second_shower():
+    room = settled_room(Tuning(alert_after_shower=45, never_run_longer_than=180))
+    shower_then_plateau(room, peak=85, plateau=81)
+    room.press_extend()
+    room.play(20, 81)
+    room.play(3, ramp(81, 1))  # a second shower
+    room.humidity(82)
+
+    attributes = room.status.attributes
+    assert attributes["alert_due_at"] == room.now + timedelta(minutes=45 + 15)
+    assert attributes["ends_by"] == attributes["fan_on_at"] + timedelta(minutes=180 + 15)
 
 
 # -- attributes ---------------------------------------------------------------

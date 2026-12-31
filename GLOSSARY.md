@@ -27,10 +27,14 @@ When the fan came on for the current stretch, which can span a manual run and th
 The bathroom's humidity when the current run started.
 
 **Peak**:
-The highest bathroom humidity seen during the current run.
+The highest bathroom humidity seen during the current run. A second shower starts it again from the current humidity, so the rules use the latest shower's peak. In the run log, a run's peak is the highest humidity of the whole run.
 
 **Shower ended**:
-The first moment in a run that humidity is 2% below the peak. A new peak clears it, since that means a second shower.
+The first moment in a run that humidity is 2% below the peak. A second shower clears it, and so does humidity reaching the peak again.
+
+**Second shower**:
+A shower that starts during a shower run, noticed when humidity is 2.5% or more above its lowest since the shower ended. The run stays the same run but is judged by this shower from then on: the peak, shower ended, the minimum run time and the alert start again, and a run that was not clearing is a normal shower run again. The overall cap doesn't move. It can happen more than once in a run.
+_Avoid_: New shower, re-rise
 
 ## Rules
 
@@ -57,7 +61,7 @@ The bathroom is within "above reference to stop" of the reference room and no lo
 A run that isn't a shower run, where humidity has barely dropped after the give-up time. It ends quietly.
 
 **Not clearing**:
-A shower run still not clear a set time after the shower ended. The alert is sent and the fan gets extra time.
+A shower run still not clear a set time after the shower ended. The alert is sent and the fan gets extra time. A second shower ends it.
 
 **Overall cap**:
 The longest the fan may stay on, counted from the fan on time.

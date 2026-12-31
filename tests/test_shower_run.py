@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from custom_components.meihumiditycontrol.core import Config, FanOff, FanOn, Tuning
+from custom_components.meihumiditycontrol.core import Alert, Config, FanOff, FanOn, Tuning
 
 from driver import T0, Bathroom, ramp
 
@@ -18,6 +18,12 @@ def settled_room(tuning=None, config=None, humidity=60):
 
 def first_time(room, predicate):
     return next(t for t, status in room.statuses if predicate(status))
+
+
+def second_shower_noticed(room):
+    return first_time(
+        room, lambda s: (s.attributes["last_decision"] or "").startswith("Another shower")
+    )
 
 
 # -- starting -------------------------------------------------------------------
@@ -191,14 +197,16 @@ def test_a_room_rising_slowly_is_not_settled_until_it_stops():
     room.pause("switch.whole_house_fan", True)  # no reference check on settled
     room.play(13, ramp(60, 2, top=85))
     room.play(6.5, ramp(85, -2))  # falls fast to 72
-    room.play(30, ramp(72, 0.15))  # to 76.5: at least 6% below the peak throughout
+    # To 74.2: at least 6% below the peak throughout, and too small a rise since the
+    # shower ended to be a second shower (#42).
+    room.play(15, ramp(72, 0.15))
 
     assert room.times_of(FanOff) == []
     assert room.status.value == "shower"
 
-    room.play(15, 76.5)  # stops rising: now it settles
+    room.play(15, 74.2)  # stops rising: now it settles
     assert len(room.times_of(FanOff)) == 1
-    assert room.status.attributes["last_decision"] == "Off: settled at 76.5%, 8.5% below the peak"
+    assert room.status.attributes["last_decision"] == "Off: settled at 74.2%, 10.8% below the peak"
 
 
 # Two showers back to back in the master bath (issue #41): (minutes from the start of
@@ -222,9 +230,11 @@ TWO_SHOWERS_REFERENCE = [
 ]
 
 
-def test_a_slow_second_shower_does_not_end_the_run():
+def two_showers():
+    """Play the two showers; returns the room and the start of the first, in minutes
+    since T0."""
     room = Bathroom(config=Config(has_reference=True))
-    start = 15  # minutes since T0 at the start of the first shower
+    start = 15
     events = [(t, room.humidity, v) for t, v in TWO_SHOWERS]
     events += [(t, room.reference, v) for t, v in TWO_SHOWERS_REFERENCE]
     events += [(14.2, lambda on: room.pause("switch.whole_house_fan", on), True)]
@@ -234,10 +244,103 @@ def test_a_slow_second_shower_does_not_end_the_run():
     for t, send, value in sorted(events, key=lambda e: e[0]):
         room.wait((start + t - room.minutes) * 60)
         send(value)
+    return room, start
+
+
+def test_a_slow_second_shower_does_not_end_the_run():
+    room, start = two_showers()
 
     assert [t - start for t in room.times_of(FanOn)] == [pytest.approx(1.4, abs=0.5)]
     assert [t - start for t in room.times_of(FanOff)] == [pytest.approx(89, abs=1)]
     assert room.status.attributes["last_decision"].startswith("Off: settled at")
+
+
+def test_a_second_shower_that_stays_below_the_first_ones_peak_is_noticed():
+    room, start = two_showers()
+
+    noticed = second_shower_noticed(room)
+    assert noticed - start == pytest.approx(38, abs=0.5)
+    during = [(t - start, s) for t, s in room.statuses if noticed <= t < start + 88]
+    assert during[0][1].attributes["last_decision"] == (
+        "Another shower: humidity up 2.7% since 74.1%"
+    )
+    assert during[0][1].attributes["peak_humidity"] == 76.8
+    assert during[0][1].attributes["shower_ended_at"] is None
+    assert during[-1][1].attributes["peak_humidity"] == 81.6
+    assert {s.value for _, s in during} == {"shower"}
+    assert len({s.attributes["started_at"] for _, s in during}) == 1  # the same run
+
+    assert [t - start for t in room.times_of(FanOff)] == [pytest.approx(89, abs=1)]
+    assert room.times_of(Alert) == []
+
+
+def test_the_run_log_gives_the_highest_peak_of_a_run_with_two_showers():
+    room, _ = two_showers()
+
+    [entry] = room.status.attributes["run_log"]
+    assert entry["peak"] == 84.5  # the first shower's; the second only reached 81.6%
+    assert entry["not_clearing_at"] is None
+
+
+def test_a_second_shower_restarts_the_minimum_run_time():
+    room = settled_room(Tuning(minimum_run_time=30))
+    room.play(13, ramp(60, 2, top=85))
+    room.play(7.5, ramp(85, -2))  # falls to 70
+    room.play(4, ramp(70, 2))  # a second shower, up to 78
+    noticed = second_shower_noticed(room)
+    room.play(5, ramp(78, -2))  # falls to 68, and settles well within 30 min
+    room.play(40, 68)
+
+    assert room.times_of(FanOff) == [pytest.approx(noticed + 30, abs=0.5)]
+
+
+def test_humidity_wobbling_after_a_shower_is_not_a_second_shower():
+    room = settled_room()
+    room.play(13, ramp(60, 2, top=85))
+    room.humidity(82)
+    ended = room.status.attributes["shower_ended_at"]
+    room.play(30, lambda t: 81 if t % 4 < 2 else 83)  # 82 give or take 1
+
+    assert room.status.value == "shower"
+    assert room.status.attributes["shower_ended_at"] == ended
+    assert room.status.attributes["peak_humidity"] == 85
+
+
+@pytest.mark.parametrize(
+    ("low", "risen_to", "peak"),
+    [
+        (78, 80.4, 85),
+        (78, 80.5, 80.5),
+        (61.6, 64.1, 64.1),  # a hair under 2.5 in floating point
+    ],
+)
+def test_a_second_shower_is_a_rise_of_2_5_percent(low, risen_to, peak):
+    room = settled_room()
+    room.play(13, ramp(60, 2, top=85))
+    room.play((85 - low) / 2, ramp(85, -2))
+    room.humidity(low)
+    room.humidity(risen_to)
+
+    assert room.status.attributes["peak_humidity"] == peak
+
+
+def test_each_further_shower_in_a_run_is_noticed():
+    room = settled_room()
+    room.play(13, ramp(60, 2, top=85))
+    started = room.status.attributes["started_at"]
+    room.play(3, ramp(85, -2))  # 79
+    room.play(3, ramp(79, 1))  # 82: a second shower
+    assert room.status.attributes["peak_humidity"] == 82
+    room.play(3, ramp(82, -2))  # 76, below the first low point
+    assert room.status.attributes["peak_humidity"] == 82
+    room.play(3, ramp(76, 1))  # 79: a third
+
+    assert room.status.attributes["peak_humidity"] == 79
+    assert room.status.attributes["last_decision"] == (
+        "Another shower: humidity up 2.5% since 76%"
+    )
+    assert room.status.attributes["started_at"] == started
+    assert room.times_of(FanOff) == []
 
 
 def test_settled_does_not_end_the_run_before_the_minimum_run_time():

@@ -172,6 +172,17 @@ def test_a_humid_run_that_has_barely_dropped_after_give_up_after_ends_quietly():
     )
 
 
+def test_a_small_rise_after_a_dip_does_not_make_a_humid_run_a_shower_run():
+    room = humid_run(Tuning(give_up_after=100, alert_after_shower=100))
+    decision = room.status.attributes["last_decision"]
+    room.play(10, ramp(63, -0.3))  # down to 60
+    room.play(9, ramp(60, 0.3))  # and up 2.7%, which in a shower run is a second shower
+
+    assert room.status.value == "humid"
+    assert room.status.attributes["peak_humidity"] == 63
+    assert room.status.attributes["last_decision"] == decision
+
+
 def test_a_humid_run_that_drops_by_the_must_drop_by_keeps_going():
     room = humid_run(Tuning(give_up_after=20, must_drop_by=2))
     start = room.status.attributes["start_humidity"]

@@ -16,11 +16,12 @@ from custom_components.meihumiditycontrol.core import (
     Started,
     Tuning,
     TuningChanged,
+    dump_state,
     load_state,
     step,
 )
 
-from driver import Bathroom, ramp
+from driver import T0, Bathroom, ramp
 
 BEDROOM = Config(has_reference=True, reference_name="the bedroom")
 RUN_ATTRIBUTES = (
@@ -88,6 +89,60 @@ def test_a_restart_after_the_alert_keeps_the_alert_and_its_extra_run_time():
     assert room.times_of(FanOff) == [pytest.approx(alerted + 60, abs=0.5)]
     assert room.statuses[-1][1].value == "idle"
     assert before["alert_sent"] is True
+
+
+def test_a_second_shower_is_noticed_across_a_restart_after_the_low_point():
+    room = dry_room()
+    room.play(13, ramp(60, 2, top=85))
+    room.play(5, ramp(85, -2))  # the low point: 75
+    room.play(1, ramp(75, 1))  # already rising again: 76
+
+    room.restart(down_for=1)
+    room.humidity(77.6)
+
+    assert room.status.attributes["last_decision"] == (
+        "Another shower: humidity up 2.6% since 75%"
+    )
+    assert room.status.attributes["peak_humidity"] == 77.6
+
+
+def test_a_restart_after_a_second_shower_keeps_the_minimum_run_time_and_the_highest_peak():
+    room = dry_room(Tuning(minimum_run_time=30))
+    room.play(13, ramp(60, 2, top=85))
+    room.play(7.5, ramp(85, -2))  # 70
+    room.play(1.5, ramp(70, 2))  # 73: a second shower
+    noticed = room.minutes
+    assert room.status.attributes["peak_humidity"] == 73
+
+    room.restart(down_for=1)
+    room.play(5, ramp(73, -2))  # 63
+    room.play(40, 63)
+
+    [entry] = room.status.attributes["run_log"]
+    off = (entry["end"] - T0).total_seconds() / 60
+    assert off == pytest.approx(noticed + 30, abs=1)
+    assert entry["peak"] == 85
+
+
+def test_a_run_saved_before_second_showers_were_noticed_resumes():
+    room = dry_room()
+    room.play(13, ramp(60, 2, top=85))
+    room.humidity(82)
+    before = run_attributes(room)
+    saved = dump_state(room.state)
+    for name in ("lowest_humidity", "highest_humidity", "minimum_counts_from"):
+        del saved["state"]["run"][name]
+
+    room.state = load_state(saved)
+    room.send(Started(fan_on=True))
+    assert run_attributes(room) == before
+
+    room.humidity(82)
+    room.humidity(84.6)  # the low point is tracked from here on
+    assert room.status.attributes["peak_humidity"] == 84.6
+    room.press_stop()
+    [entry] = room.status.attributes["run_log"]
+    assert entry["peak"] == 85
 
 
 def test_a_restart_with_the_fan_on_and_nothing_saved_starts_a_restart_manual_run():
