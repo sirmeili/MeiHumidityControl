@@ -35,7 +35,7 @@ HARD_LIMIT_FOR = 120  # seconds
 ABOVE_REFERENCE_FOR = 120  # seconds
 EXTEND_BY = 15 * 60  # seconds
 SHOWER_ENDED_DROP = 2.0  # % below the peak
-NOT_RISING = 0.2  # %/min
+NOT_RISING = 0.2  # %/min, for back to the reference only; settled allows no rise (ADR 0001)
 START_UP_WAIT = 120  # seconds: wait this long after start-up for a humidity value
 
 

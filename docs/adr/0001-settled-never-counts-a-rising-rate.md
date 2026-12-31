@@ -2,7 +2,7 @@
 
 A run counts as settled only while the humidity rate is above minus the settled rate and at most 0. This replaces the upper bound of 0.2 %/min in user story 27 of the spec (#3).
 
-With the old bound, a slow climb passed as settled. In #41 a second shower raised the humidity slowly because the fan was already running, and it stayed more than the drop from peak below the first shower's peak. The reference was paused, so nothing else held the run, and the fan turned off mid-shower.
+With the old bound, a slow climb passed as settled. In #41 a second shower raised the humidity slowly because the fan was already running, and at 78.5% it was still more than the drop from peak below the first shower's peak. The reference was paused, so nothing else held the run, and the fan turned off mid-shower.
 
 ## Considered options
 
