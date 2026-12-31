@@ -77,7 +77,7 @@ The card is installed and registered with the integration. You don't add a dashb
 3. Choose the helper's device and a layout:
    - **line:** one status line.
    - **gauge:** a large humidity reading with the controls: Stop and +15 min while running, Run while idle, Resume (and Turn off, if the fan is on) while hands off.
-   - **graph:** the last 60 minutes of bathroom and reference humidity, with the current run shaded and the stop line drawn.
+   - **graph:** the last 60 minutes of bathroom and reference humidity, with the current run shaded and the stop line drawn when there is a `stop_target`.
 
 In YAML, the card is:
 
@@ -91,7 +91,7 @@ The card greys out when the humidity sensor is unavailable, and when its data is
 
 #### Tap, hold and double tap
 
-Set what they do in the card's editor, or with `tap_action`, `hold_action` and `double_tap_action`, as on Home Assistant's own cards. Each takes Home Assistant's standard actions (`more-info`, `toggle`, `navigate`, `url`, `perform-action`, `assist`, `none`) or `history`, which opens the history popup: the last 24 hours of bathroom and reference humidity, with each run in that time shaded in its status colour and listed underneath with its length, peak and why it ended (hover a row for the full decision). The running run's stop line is drawn too. Hover the graph to read the values at any time. `more-info` opens the Status sensor's details.
+Set what they do in the card's editor, or with `tap_action`, `hold_action` and `double_tap_action`, as on Home Assistant's own cards. Each takes Home Assistant's standard actions (`more-info`, `toggle`, `navigate`, `url`, `perform-action`, `assist`, `none`) or `history`, which opens the history popup: the last 24 hours of bathroom and reference humidity, with each run in that time shaded in its status colour and listed underneath with its length, peak and why it ended (hover a row for the full decision). The running run's stop line is drawn too, when it has a `stop_target`. Hover the graph to read the values at any time. `more-info` opens the Status sensor's details.
 
 | Gesture | Default |
 | --- | --- |
@@ -154,7 +154,8 @@ Other attributes:
 
 - `reason`: why the run started (`fast_rise`, `hard_limit`, `above_reference`, `manual` or `restart`).
 - `started_at`, `fan_on_at`, `shower_ended_at`, `alert_due_at` and `ends_by`: the run's times.
-- `start_humidity`, `peak_humidity` (the latest shower's peak), `stop_target` and `reference_humidity`.
+- `start_humidity`, `peak_humidity` (the latest shower's peak) and `reference_humidity`.
+- `stop_target`: the humidity at which the room counts as back to the reference, which is the reference plus "above reference to stop". A run can also end above it, once humidity has settled. It is empty when there is no run, during a manual run, and while there is no usable reference (none configured, unavailable or paused).
 - `alert_sent`, `not_clearing_at` (when the run went not clearing) and `shower_run`.
 - `last_decision`: one sentence on why the fan did what it did, such as "Off: back within 5% of the bedroom".
 - `run_log`: the runs and hands-off stretches that ended in the last 24 hours, oldest first, for the history popup. Each run has its `kind` (`shower`, `humid` or `manual`), `start`, `end`, `peak` (the highest humidity of the whole run), `end_reason` (`settled`, `back_to_reference`, `not_helping`, `not_clear_in_time`, `time_up`, `extra_time_up`, `overall_cap`, `stopped`, `turned_off_by_hand`, `hands_off`, `became_humid` or `became_shower`), the `decision` that ended it and `not_clearing_at` (set only if the run was not clearing when it ended). A hands-off stretch has `kind` `hands_off` and only a `start` and `end`; while still hands off its `end` is empty. It survives restarts and isn't recorded in Home Assistant's history.

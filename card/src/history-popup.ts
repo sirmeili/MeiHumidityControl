@@ -317,7 +317,7 @@ class MeiHumidityControlHistory extends LitElement {
           ? html`<span class="key-reference">— ${names.reference} (reference)</span>`
           : nothing}
         ${stop !== undefined
-          ? html`<span class="key-stop">- - stop at ${Math.round(stop)}%</span>`
+          ? html`<span class="key-stop">- - clear at ${Math.round(stop)}%</span>`
           : nothing}
       </div>
       <h3>Runs in the last ${HISTORY_HOURS} hours</h3>

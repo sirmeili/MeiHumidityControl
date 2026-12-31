@@ -44,6 +44,18 @@ def test_above_the_reference_and_rising_for_two_minutes_starts_a_humid_run():
     assert room.status.attributes["shower_run"] is False
 
 
+def test_a_humid_runs_stop_target_follows_the_live_reference():
+    room = humid_day()
+    assert room.status.attributes["stop_target"] is None  # no run yet
+
+    room.play(10, ramp(60, 0.4))
+    assert room.status.value == "humid"
+    assert room.status.attributes["stop_target"] == 50
+
+    room.reference(47)
+    assert room.status.attributes["stop_target"] == 52
+
+
 def test_humid_but_rising_slower_than_the_reference_rise_rate_starts_nothing():
     room = humid_day(Tuning(reference_rise_rate=0.3))
     room.play(20, ramp(60, 0.2))
@@ -364,7 +376,7 @@ def test_while_paused_back_to_the_reference_does_not_end_a_run():
     room.play(40, lambda t: max(85 - t, 59))  # within 5% of the bedroom
 
     assert room.times_of(FanOff) == []
-    assert room.status.attributes["stop_target"] == 55  # the peak less the drop from peak
+    assert room.status.attributes["stop_target"] is None
 
     room.pause("fan.window_fan", False)
     room.play(1, 59)
@@ -382,6 +394,34 @@ def test_while_paused_settled_ignores_the_reference():
     room.play(5, 72)
     assert len(room.times_of(FanOff)) == 1
     assert room.status.attributes["last_decision"].startswith("Off: settled at 72%")
+
+
+def test_pausing_the_reference_during_a_shower_run_leaves_no_stop_target_until_it_settles():
+    room = humid_day(reference=55)
+    room.play(13, ramp(60, 2, top=85))
+    assert room.status.value == "shower"
+    assert room.status.attributes["stop_target"] == 60
+
+    room.pause("fan.window_fan", True)
+    paused_at = len(room.statuses) - 1
+    room.play(40, lambda t: max(85 - t, 72))
+
+    assert len(room.times_of(FanOff)) == 1
+    assert room.status.attributes["last_decision"].startswith("Off: settled at 72%")
+    targets = [status.attributes["stop_target"] for _, status in room.statuses[paused_at:]]
+    assert set(targets) == {None}
+
+
+def test_the_stop_target_returns_when_the_reference_is_unpaused_during_a_run():
+    room = humid_day(reference=55)
+    room.play(13, ramp(60, 2, top=85))
+    room.pause("fan.window_fan", True)
+    room.play(5, 85)
+    assert room.status.attributes["stop_target"] is None
+
+    room.pause("fan.window_fan", False)
+    assert room.status.value == "shower"
+    assert room.status.attributes["stop_target"] == 60
 
 
 # -- reference unavailable ----------------------------------------------------------------
@@ -407,7 +447,7 @@ def test_while_the_reference_is_unavailable_the_peak_and_settled_decide_alone():
 
     assert room.times_of(FanOff) == []
     assert room.status.attributes["reference_humidity"] is None
-    assert room.status.attributes["stop_target"] == 55
+    assert room.status.attributes["stop_target"] is None
 
     room.reference(55)  # back: checked again at the next evaluation
     room.tick()

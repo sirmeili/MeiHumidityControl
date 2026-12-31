@@ -252,6 +252,7 @@ export async function mountCardInGridCell(
   config: Record<string, unknown>,
   hass: HassData,
   rows: number,
+  width = 300,
 ) {
   await page.setContent("<!DOCTYPE html><html><body style='margin:0'></body></html>");
   await page.evaluate(() => {
@@ -268,10 +269,10 @@ export async function mountCardInGridCell(
   });
   await loadBundle(page);
   await page.evaluate(
-    ({ config, hass, height }) => {
+    ({ config, hass, height, width }) => {
       const cell = document.createElement("div");
       cell.className = "cell";
-      cell.style.cssText = `height:${height}px;width:300px`;
+      cell.style.cssText = `height:${height}px;width:${width}px`;
       const huiCard = document.createElement("hui-card");
       const overlay = document.createElement("ha-skeleton-overlay");
       overlay.style.height = "100%";
@@ -283,7 +284,7 @@ export async function mountCardInGridCell(
       cell.append(huiCard);
       document.body.append(cell);
     },
-    { config, hass, height: cellHeight(rows) },
+    { config, hass, height: cellHeight(rows), width },
   );
   return page.locator("mei-humidity-control-card");
 }
