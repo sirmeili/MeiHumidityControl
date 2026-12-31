@@ -358,7 +358,7 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
 
     settled_now = (
         rate is not None
-        and -tuning.settled_rate < rate < NOT_RISING
+        and -tuning.settled_rate < rate <= 0  # flat or falling slowly, never rising (ADR 0001)
         and humidity <= run.peak_humidity - tuning.drop_from_peak
         and (reference is None or humidity <= reference + tuning.above_reference_to_start)
     )
