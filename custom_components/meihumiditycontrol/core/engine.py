@@ -35,6 +35,7 @@ HARD_LIMIT_FOR = 120  # seconds
 ABOVE_REFERENCE_FOR = 120  # seconds
 EXTEND_BY = 15 * 60  # seconds
 SHOWER_ENDED_DROP = 2.0  # % below the peak
+SECOND_SHOWER_RISE = 2.5  # % above the lowest humidity since the shower ended
 NOT_RISING = 0.2  # %/min, for back to the reference only; settled allows no rise (ADR 0001)
 START_UP_WAIT = 120  # seconds: wait this long after start-up for a humidity value
 
@@ -64,7 +65,7 @@ class StartClock:
 
 class RunKind(StrEnum):
     """What kind of run it is. A humid run becomes a shower run on a sign of a shower;
-    a shower run with its alert sent is not clearing."""
+    a shower run with its alert sent is not clearing, until a second shower."""
 
     MANUAL = "manual"
     HUMID = "humid"
@@ -90,12 +91,22 @@ class Run:
     started_at: float
     fan_on_at: float
     start_humidity: float
-    peak_humidity: float
+    peak_humidity: float  # the latest shower's peak, which the rules use
     shower_ended_at: float | None = None
+    lowest_humidity: float | None = None  # since the shower ended; shower runs only
     settled_since: float | None = None
     alert_sent_at: float | None = None
     extra: Extensions = field(default_factory=Extensions)
     run_id: int = 0  # the run's identity, for replies to its alert; unique over time
+    # Left out, or saved before they existed, these two start from the run's own values.
+    highest_humidity: float | None = None  # of the whole run, for the run log
+    minimum_counts_from: float | None = None  # when the minimum run time counts from
+
+    def __post_init__(self) -> None:
+        if self.highest_humidity is None:
+            self.highest_humidity = self.peak_humidity
+        if self.minimum_counts_from is None:
+            self.minimum_counts_from = self.started_at
 
 
 class EndReason(StrEnum):
@@ -135,7 +146,7 @@ class LogEntry:
     peak: float | None = None
     end_reason: EndReason | None = None
     decision: str | None = None
-    not_clearing_at: float | None = None  # when a shower run went not clearing
+    not_clearing_at: float | None = None  # if it was not clearing at its end: since when
 
 
 RUN_LOG_KEEPS = 24 * 3600  # seconds: entries that ended longer ago are dropped
@@ -165,6 +176,7 @@ class State:
 # 3: no rate window (it starts afresh at every Started); a run has one kind and its
 #    Extend offsets in one place; run ids are start times; reference_paused_by.
 #    The run log came later; a version 3 state saved without one loads with an empty log.
+#    So did a run's lowest_humidity, highest_humidity and minimum_counts_from; see Run.
 STATE_VERSION = 3
 NOT_SAVED = ("window",)  # rebuilt at every Started, so saving it would only cost writes
 
@@ -338,13 +350,17 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         return
 
     run = s.run
+    if run.highest_humidity is None or humidity > run.highest_humidity:
+        run.highest_humidity = humidity
     if run.kind is RunKind.MANUAL:
         _decide_manual(s, t, humidity, rate, reference, tuning, config, actions)
         return
 
-    if humidity >= run.peak_humidity:
+    if _second_shower(run, humidity):
+        _begin_second_shower(s, t, humidity)
+    elif humidity >= run.peak_humidity:
         run.peak_humidity = humidity
-        run.shower_ended_at = None
+        run.shower_ended_at = run.lowest_humidity = None
         if run.peak_humidity - run.start_humidity >= tuning.rise_to_shower:
             run.kind = RunKind.SHOWER
     elif run.shower_ended_at is None and humidity <= run.peak_humidity - SHOWER_ENDED_DROP:
@@ -355,6 +371,10 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
         s.hard_limit, run, t, HARD_LIMIT_FOR
     ):
         run.kind = RunKind.SHOWER
+    if run.kind is RunKind.SHOWER and run.shower_ended_at is not None:
+        run.lowest_humidity = (
+            humidity if run.lowest_humidity is None else min(run.lowest_humidity, humidity)
+        )
 
     settled_now = (
         rate is not None
@@ -430,6 +450,29 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
                 f"Off: no shower and not clear after {_rounded(tuning.alert_after_shower)} min",
                 actions,
             )
+
+
+def _second_shower(run: Run, humidity: float) -> bool:
+    """Whether humidity has climbed far enough since the shower ended to be another
+    shower. Rounded, so that a rise of exactly the threshold counts."""
+    return (
+        run.lowest_humidity is not None
+        and round(humidity - run.lowest_humidity, 2) >= SECOND_SHOWER_RISE
+    )
+
+
+def _begin_second_shower(s, t, humidity) -> None:
+    """Judge the run by its second shower from now on. It stays the same run, with the
+    same overall cap and Extend presses; one that was not clearing can alert again."""
+    run = s.run
+    s.last_decision = (
+        f"Another shower: humidity up {_rounded(humidity - run.lowest_humidity)}% "
+        f"since {_rounded(run.lowest_humidity)}%"
+    )
+    run.peak_humidity = humidity
+    run.shower_ended_at = run.lowest_humidity = run.settled_since = None
+    run.alert_sent_at = None
+    run.minimum_counts_from = t
 
 
 def _held_during(clock: StartClock, run: Run, t: float, hold_for: float) -> bool:
@@ -707,7 +750,7 @@ def _not_before_minimum(run: Run, end: float, tuning: Tuning) -> float:
 
 
 def _minimum_ends_at(run: Run, tuning: Tuning) -> float:
-    return run.started_at + tuning.minimum_run_time * 60
+    return run.minimum_counts_from + tuning.minimum_run_time * 60
 
 
 def _end_time_up(s, t, tuning, actions) -> None:
@@ -749,7 +792,7 @@ def _finish_run(s, t, end_reason, decision) -> None:
             kind=LogKind(run.kind),
             start=run.started_at,
             end=t,
-            peak=run.peak_humidity,
+            peak=run.highest_humidity,
             end_reason=end_reason,
             decision=decision,
             not_clearing_at=run.alert_sent_at,

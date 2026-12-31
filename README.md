@@ -131,7 +131,7 @@ Percentages are relative humidity points.
 | Must drop by | 2% | See "give up after". |
 | Manual run time | 20 min | How long a manual run lasts. If the room is humid when the time is up, the run becomes a humid or shower run instead of stopping. |
 
-A shower counts as ended once humidity is 2% below the peak. A new peak means a second shower, which restarts that clock. The 2% is fixed, not a setting.
+A shower counts as ended once humidity is 2% below the peak. If humidity then climbs 2.5% or more above its lowest since, that's a second shower. The run carries on, judged by the new shower: its peak, the minimum run time and the alert clock start again, and a run that was not clearing goes back to `shower`. The overall cap still counts from when the fan came on. The 2% and 2.5% are fixed, not settings.
 
 ## Status
 
@@ -154,10 +154,10 @@ Other attributes:
 
 - `reason`: why the run started (`fast_rise`, `hard_limit`, `above_reference`, `manual` or `restart`).
 - `started_at`, `fan_on_at`, `shower_ended_at`, `alert_due_at` and `ends_by`: the run's times.
-- `start_humidity`, `peak_humidity`, `stop_target` and `reference_humidity`.
+- `start_humidity`, `peak_humidity` (the latest shower's peak), `stop_target` and `reference_humidity`.
 - `alert_sent`, `not_clearing_at` (when the run went not clearing) and `shower_run`.
 - `last_decision`: one sentence on why the fan did what it did, such as "Off: back within 5% of the bedroom".
-- `run_log`: the runs and hands-off stretches that ended in the last 24 hours, oldest first, for the history popup. Each run has its `kind` (`shower`, `humid` or `manual`), `start`, `end`, `peak`, `end_reason` (`settled`, `back_to_reference`, `not_helping`, `not_clear_in_time`, `time_up`, `extra_time_up`, `overall_cap`, `stopped`, `turned_off_by_hand`, `hands_off`, `became_humid` or `became_shower`), the `decision` that ended it and `not_clearing_at`. A hands-off stretch has `kind` `hands_off` and only a `start` and `end`; while still hands off its `end` is empty. It survives restarts and isn't recorded in Home Assistant's history.
+- `run_log`: the runs and hands-off stretches that ended in the last 24 hours, oldest first, for the history popup. Each run has its `kind` (`shower`, `humid` or `manual`), `start`, `end`, `peak` (the highest humidity of the whole run), `end_reason` (`settled`, `back_to_reference`, `not_helping`, `not_clear_in_time`, `time_up`, `extra_time_up`, `overall_cap`, `stopped`, `turned_off_by_hand`, `hands_off`, `became_humid` or `became_shower`), the `decision` that ended it and `not_clearing_at` (set only if the run was not clearing when it ended). A hands-off stretch has `kind` `hands_off` and only a `start` and `end`; while still hands off its `end` is empty. It survives restarts and isn't recorded in Home Assistant's history.
 
 Status changes appear in the logbook.
 
