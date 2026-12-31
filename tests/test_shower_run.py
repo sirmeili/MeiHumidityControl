@@ -184,6 +184,62 @@ def test_a_room_rising_again_is_not_settled():
     assert room.times_of(FanOff) == []
 
 
+def test_a_room_rising_slowly_is_not_settled_until_it_stops():
+    config = Config(has_reference=True)
+    room = settled_room(config=config)
+    room.reference(55)
+    room.pause("switch.whole_house_fan", True)  # no reference check on settled
+    room.play(13, ramp(60, 2, top=85))
+    room.play(6.5, ramp(85, -2))  # falls fast to 72
+    room.play(30, ramp(72, 0.15))  # to 76.5: at least 6% below the peak throughout
+
+    assert room.times_of(FanOff) == []
+    assert room.status.value == "shower"
+
+    room.play(15, 76.5)  # stops rising: now it settles
+    assert len(room.times_of(FanOff)) == 1
+    assert room.status.attributes["last_decision"] == "Off: settled at 76.5%, 8.5% below the peak"
+
+
+# Two showers back to back in the master bath (issue #41): (minutes from the start of
+# the first shower, humidity). The second starts at +37.7 with the fan still running,
+# so the humidity climbs slowly, and peaks at +56.6.
+TWO_SHOWERS = [
+    (0.0, 63.5), (0.2, 64.8), (0.3, 67.4), (0.5, 70.2), (0.7, 71.2), (0.8, 72.7), (1.0, 73.8),
+    (1.2, 74.8), (1.4, 76.0), (1.6, 77.1), (2.1, 78.2), (2.7, 79.4), (3.4, 80.4), (4.1, 81.4),
+    (5.0, 82.5), (8.0, 83.5), (12.0, 84.5), (16.3, 83.5), (31.6, 82.5), (32.1, 81.5),
+    (32.8, 80.5), (33.1, 78.5), (33.2, 77.4), (33.5, 76.2), (34.7, 75.1), (35.9, 74.1),
+    (37.7, 75.7), (38.1, 76.8), (41.8, 75.7), (42.4, 74.2), (43.2, 75.5), (44.3, 76.5),
+    (45.5, 77.5), (52.1, 78.5), (53.2, 79.5), (55.9, 80.6), (56.6, 81.6), (59.1, 80.6),
+    (62.2, 79.5), (63.2, 78.3), (64.2, 79.3), (65.9, 78.2), (66.7, 77.1), (68.2, 76.1),
+    (68.9, 75.1), (71.5, 74.1), (72.9, 73.1), (75.8, 71.7), (76.2, 70.7), (77.5, 69.7),
+    (79.0, 68.6), (84.0, 67.6), (92.5, 66.6),
+]
+TWO_SHOWERS_REFERENCE = [
+    (-8.2, 57.0), (15.6, 58.0), (17.1, 59.0), (19.2, 60.0), (22.5, 61.0), (29.4, 62.0),
+    (37.5, 61.0), (41.9, 60.0), (67.2, 59.0), (73.5, 58.0), (78.6, 57.0), (81.9, 56.0),
+    (86.3, 55.0), (92.5, 54.0),
+]
+
+
+def test_a_slow_second_shower_does_not_end_the_run():
+    room = Bathroom(config=Config(has_reference=True))
+    start = 15  # minutes since T0 at the start of the first shower
+    events = [(t, room.humidity, v) for t, v in TWO_SHOWERS]
+    events += [(t, room.reference, v) for t, v in TWO_SHOWERS_REFERENCE]
+    events += [(14.2, lambda on: room.pause("switch.whole_house_fan", on), True)]
+    events += [(i / 2, lambda _: room.tick(), None) for i in range(-2 * start, 2 * 100)]
+
+    room.humidity(61.6)
+    for t, send, value in sorted(events, key=lambda e: e[0]):
+        room.wait((start + t - room.minutes) * 60)
+        send(value)
+
+    assert [t - start for t in room.times_of(FanOn)] == [pytest.approx(1.4, abs=0.5)]
+    assert [t - start for t in room.times_of(FanOff)] == [pytest.approx(89, abs=1)]
+    assert room.status.attributes["last_decision"].startswith("Off: settled at")
+
+
 def test_settled_does_not_end_the_run_before_the_minimum_run_time():
     tuning = Tuning(minimum_run_time=30, fast_rise_rate=5, hard_limit=80)
     room = settled_room(tuning, humidity=79)

@@ -35,7 +35,7 @@ HARD_LIMIT_FOR = 120  # seconds
 ABOVE_REFERENCE_FOR = 120  # seconds
 EXTEND_BY = 15 * 60  # seconds
 SHOWER_ENDED_DROP = 2.0  # % below the peak
-NOT_RISING = 0.2  # %/min
+NOT_RISING = 0.2  # %/min, for back to the reference only; settled allows no rise (ADR 0001)
 START_UP_WAIT = 120  # seconds: wait this long after start-up for a humidity value
 
 
@@ -358,7 +358,7 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
 
     settled_now = (
         rate is not None
-        and -tuning.settled_rate < rate < NOT_RISING
+        and -tuning.settled_rate < rate <= 0  # flat or falling slowly, never rising (ADR 0001)
         and humidity <= run.peak_humidity - tuning.drop_from_peak
         and (reference is None or humidity <= reference + tuning.above_reference_to_start)
     )
