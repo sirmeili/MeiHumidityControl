@@ -6,7 +6,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import async_mock_service
 
-from .conftest import DOMAIN, HUMIDITY, STATUS, Clock, add_helper, open_configure, set_humidity
+from .conftest import (
+    DOMAIN,
+    HUMIDITY,
+    STATUS,
+    Clock,
+    add_helper,
+    open_configure,
+    set_humidity,
+    suggested,
+)
 
 REFERENCE = "sensor.bedroom_humidity"
 WINDOW_FAN = "switch.window_fan"
@@ -185,14 +194,6 @@ async def test_the_form_refuses_a_fan_another_helper_already_controls(
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"fan": "fan_in_use"}
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
-
-
-def suggested(result) -> dict:
-    """The values the form opens with."""
-    return {
-        str(key): (key.description or {}).get("suggested_value")
-        for key in result["data_schema"].schema
-    }
 
 
 async def test_configure_changes_every_setting_but_the_name(hass: HomeAssistant) -> None:

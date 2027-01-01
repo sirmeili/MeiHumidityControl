@@ -12,7 +12,16 @@ from pytest_homeassistant.common import MockConfigEntry, async_mock_service
 
 from custom_components.meihumiditycontrol.core import Tuning
 
-from .conftest import DOMAIN, HUMIDITY, STATUS, Clock, add_helper, open_configure, set_humidity
+from .conftest import (
+    DOMAIN,
+    HUMIDITY,
+    STATUS,
+    Clock,
+    add_helper,
+    open_configure,
+    set_humidity,
+    suggested,
+)
 
 # Every tuning value by the form's group: default, unit, minimum, maximum, step.
 SPEC = {
@@ -208,11 +217,7 @@ async def test_saving_either_step_leaves_the_others_settings_alone(hass: HomeAss
     entry = await add_idle_helper(hass)
 
     async def shown_settings() -> dict[str, Any]:
-        result = await open_configure(hass, entry, "sensors_and_fan")
-        return {
-            str(key): key.description["suggested_value"]
-            for key in result["data_schema"].schema
-        }
+        return suggested(await open_configure(hass, entry, "sensors_and_fan"))
 
     result = await open_configure(hass, entry, "sensors_and_fan")
     await hass.config_entries.options.async_configure(result["flow_id"], settings)

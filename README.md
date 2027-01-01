@@ -118,10 +118,10 @@ The Gauge layout's buttons only do their own thing.
 
 ## Tuning
 
-Change the tuning under [Configure](#change-the-settings) → **Tuning**. The form has the four groups below, and each field says what it does and its default. A change applies at the next evaluation and never ends a run. The defaults were tuned on real showers, so a new bathroom should work well without changes.
+Change the tuning under [Configure](#change-the-settings) → **Tuning**. The form has the four groups below, and each field says what it does and its default. A change applies at the next evaluation. Saving doesn't end or restart a run in progress, but the new values decide when it ends. The defaults were tuned on real showers, so a new bathroom should work well without changes.
 
 > [!WARNING]
-> Up to version 0.4.0, every tuning value was also a number entity (`number.<name>_…`). Those entities are gone, so automations, scripts and dashboards can no longer read or change tuning. Upgrading keeps your saved values and removes the entities.
+> Up to version 0.4.0, every tuning value was also a number entity (`number.<name>_…`). Those entities are gone, so automations, scripts and dashboards can no longer change tuning, and can only read the manual run time (an attribute of the Status sensor). Upgrading keeps your saved values and removes the entities.
 
 Percentages are relative humidity points.
 
@@ -151,7 +151,7 @@ Percentages are relative humidity points.
 | --- | --- | --- |
 | Alert after the shower | 45 min | A shower run still not clear this long after the shower ended alerts you. A run that isn't a shower run turns the fan off quietly this long after it started. |
 | Extra run time after alert | 60 min | How long the fan keeps going after an alert before it turns off. |
-| Never run longer than | 180 min | The overall cap: the fan never runs longer than this, counted from when it came on. You get an alert if none was sent yet. |
+| Never run longer than | 180 min | The overall cap: the fan never runs longer than this, counted from when it came on. A shower run that reaches it alerts you if no alert was sent yet. |
 | Give up after (no shower) | 20 min | A run that isn't a shower run and has dropped less than "must drop by" after this long ends quietly. This is for open windows on a humid day. |
 | Must drop by | 2% | See "give up after". |
 
@@ -195,7 +195,7 @@ Status changes appear in the logbook.
 
 ## Alerts
 
-The helper alerts when a shower run is **not clearing**, and when a run reaches the overall cap with no alert sent yet. The message gives the humidity and the time since the shower ended:
+The helper alerts when a shower run is **not clearing**, and when one reaches the overall cap with no alert sent yet. The message gives the humidity and the time since the shower ended:
 
 > Master Bath fan: still 74% 45 min after the shower. Fan stays on up to 60 min more.
 

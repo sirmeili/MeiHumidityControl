@@ -46,6 +46,14 @@ async def open_configure(hass: HomeAssistant, entry: MockConfigEntry, step: str)
     )
 
 
+def suggested(result) -> dict:
+    """The values the form opens with."""
+    return {
+        str(key): (key.description or {}).get("suggested_value")
+        for key in result["data_schema"].schema
+    }
+
+
 class Clock:
     """Moves Home Assistant's time on, firing the time listeners (the 30-s tick)
     every 30 seconds on the way."""

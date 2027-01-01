@@ -56,7 +56,7 @@
       },
       "tuning": {
         "title": "Tuning",
-        "description": "When the fan starts and stops. The defaults suit most bathrooms. Changes apply straight away and keep a run in progress. Percentages are relative humidity points.",
+        "description": "When the fan starts and stops. The defaults suit most bathrooms. Saving doesn't end or restart a run in progress, but the new values decide when it ends. Percentages are relative humidity points.",
         "sections": {
           "starting": {
             "name": "When the fan starts",
@@ -88,10 +88,10 @@
             },
             "data_description": {
               "above_reference_to_stop": "The fan can stop once the bathroom is within this of the reference and no longer rising. Default 5%.",
-              "drop_from_peak": "How far humidity must fall from its highest point before the fan can stop because the room has settled. Default 5%.",
+              "drop_from_peak": "How far humidity must fall from its peak, the highest point, before the fan can stop because the room has settled. Default 5%.",
               "settled_rate": "Humidity counts as settled while it falls no faster than this and isn't rising. Default 0.15 %/min.",
               "settled_for": "How long humidity must stay settled before the fan stops, even on a humid day. Default 3 min.",
-              "minimum_run_time": "No run ends by itself sooner than this, so the fan doesn't flicker on and off. You can still stop it at any time. Default 10 min."
+              "minimum_run_time": "No run ends by itself sooner than this, so the fan doesn't flicker on and off. Only you, or \"Never run longer than\", can stop it sooner. Default 10 min."
             }
           },
           "limits_and_alerts": {
@@ -105,9 +105,9 @@
               "must_drop_by": "Must drop by"
             },
             "data_description": {
-              "alert_after_shower": "A shower run still not clear this long after the shower ended sends the alert. Any other automatic run turns the fan off quietly this long after it started. Default 45 min.",
+              "alert_after_shower": "A shower run still not clear this long after the shower ended sends the alert. A humid run turns the fan off quietly this long after it started. Default 45 min.",
               "extra_run_time_after_alert": "How long the fan keeps going after the alert before it turns off. Default 60 min.",
-              "never_run_longer_than": "The fan never runs longer than this, counted from when it came on. You get an alert if none was sent yet. Default 180 min.",
+              "never_run_longer_than": "The fan never runs longer than this, counted from when it came on. A shower run that reaches this sends the alert if none was sent yet. Default 180 min.",
               "give_up_after": "A run without a shower ends quietly after this long if humidity has barely dropped, such as with a window open on a humid day. Default 20 min.",
               "must_drop_by": "How much humidity must have dropped by the \"Give up after\" time for the run to go on. Default 2%."
             }
