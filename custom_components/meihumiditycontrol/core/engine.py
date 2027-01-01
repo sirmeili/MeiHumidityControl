@@ -87,7 +87,8 @@ class Extensions:
 @dataclass
 class Run:
     kind: RunKind
-    reason: str  # why it started: fast_rise, hard_limit, above_reference, manual or restart
+    # Why it started: fast_rise, hard_limit, rise_to_shower, above_reference, manual or restart.
+    reason: str
     started_at: float
     fan_on_at: float
     start_humidity: float
@@ -101,6 +102,8 @@ class Run:
     # Left out, or saved before they existed, these two start from the run's own values.
     highest_humidity: float | None = None  # of the whole run, for the run log
     minimum_counts_from: float | None = None  # when the minimum run time counts from
+    # Left out, or saved before it existed, this one starts from the next reading.
+    lowest_in_manual_run: float | None = None  # since the run started; manual runs only
 
     def __post_init__(self) -> None:
         if self.highest_humidity is None:
@@ -176,7 +179,8 @@ class State:
 # 3: no rate window (it starts afresh at every Started); a run has one kind and its
 #    Extend offsets in one place; run ids are start times; reference_paused_by.
 #    The run log came later; a version 3 state saved without one loads with an empty log.
-#    So did a run's lowest_humidity, highest_humidity and minimum_counts_from; see Run.
+#    So did a run's lowest_humidity, highest_humidity, minimum_counts_from and
+#    lowest_in_manual_run; see Run.
 STATE_VERSION = 3
 NOT_SAVED = ("window",)  # rebuilt at every Started, so saving it would only cost writes
 
@@ -365,11 +369,7 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
             run.kind = RunKind.SHOWER
     elif run.shower_ended_at is None and humidity <= run.peak_humidity - SHOWER_ENDED_DROP:
         run.shower_ended_at = t
-    # A sign of a shower during a humid run: a fast rise or the hard limit holding
-    # for its usual time during the run, however long it held before.
-    if _held_during(s.fast_rise, run, t, FAST_RISE_FOR) or _held_during(
-        s.hard_limit, run, t, HARD_LIMIT_FOR
-    ):
+    if _shower_condition_held(s, run, t) is not None:
         run.kind = RunKind.SHOWER
     if run.kind is RunKind.SHOWER and run.shower_ended_at is not None:
         run.lowest_humidity = (
@@ -475,6 +475,17 @@ def _begin_second_shower(s, t, humidity) -> None:
     run.minimum_counts_from = t
 
 
+def _shower_condition_held(s: State, run: Run, t: float) -> str | None:
+    """The sign of a shower that humid and manual runs share: a fast rise or the hard
+    limit holding for its usual time during the run, however long it held before.
+    Returns which one, as a run's reason."""
+    if _held_during(s.fast_rise, run, t, FAST_RISE_FOR):
+        return "fast_rise"
+    if _held_during(s.hard_limit, run, t, HARD_LIMIT_FOR):
+        return "hard_limit"
+    return None
+
+
 def _held_during(clock: StartClock, run: Run, t: float, hold_for: float) -> bool:
     """Whether a start condition has held for `hold_for` since the run started."""
     return clock.since is not None and t - max(clock.since, run.started_at) >= hold_for
@@ -501,24 +512,43 @@ def _decide_without_humidity(s, t, tuning, actions) -> None:
 
 
 def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> None:
-    """A manual run only ends when its time is up: off in a dry room, converted in a humid one."""
+    """A manual run becomes a shower run at the first sign of a shower. With none, it ends
+    when its time is up: off in a dry room, converted in a humid one."""
     run = s.run
     if run.peak_humidity is None or humidity > run.peak_humidity:
         run.peak_humidity = humidity
+    if run.lowest_in_manual_run is None or humidity < run.lowest_in_manual_run:
+        run.lowest_in_manual_run = humidity
     if t >= _cap_at(run, tuning):
         _end_at_cap(s, t, tuning, actions)
         return
+    above_limit = (
+        f"humidity {_rounded(humidity)}% is above the {_rounded(tuning.hard_limit)}% limit"
+    )
+    shower = "Shower during manual run"
+    # Rounded, so that a rise of exactly the rise to shower counts.
+    rise = round(humidity - run.lowest_in_manual_run, 2)
+    held = _shower_condition_held(s, run, t)
+    if rise >= tuning.rise_to_shower:
+        _convert(
+            s, t, humidity, "rise_to_shower",
+            f"{shower}: humidity up {_rounded(rise)}% since {_rounded(run.lowest_in_manual_run)}%",
+        )
+        return
+    if held == "fast_rise":
+        _convert(s, t, humidity, held, f"{shower}: humidity rising {rate:.1f} %/min")
+        return
+    if held == "hard_limit":
+        _convert(s, t, humidity, held, f"{shower}: {above_limit}")
+        return
     if t < _manual_ends_at(run, tuning):
         return
+    # A fast rise or the hard limit counts here even if it hasn't held for its usual time.
     up = "Manual run time up"
     if rate is not None and rate > tuning.fast_rise_rate:
         _convert(s, t, humidity, "fast_rise", f"{up}, humidity rising {rate:.1f} %/min")
     elif humidity > tuning.hard_limit:
-        _convert(
-            s, t, humidity, "hard_limit",
-            f"{up}, humidity {_rounded(humidity)}% is above the "
-            f"{_rounded(tuning.hard_limit)}% limit",
-        )
+        _convert(s, t, humidity, "hard_limit", f"{up}, {above_limit}")
     elif reference is not None and humidity - reference > tuning.above_reference_to_start:
         _convert(
             s, t, humidity, "above_reference",

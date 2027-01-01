@@ -119,7 +119,7 @@ Percentages are relative humidity points.
 | Above reference to start | 10% | The bathroom this far above the reference for 2 minutes, while rising at least the reference rise rate, starts a humid run. |
 | Reference rise rate | 0.3 %/min | How fast the bathroom must be rising for "above reference to start" to count. Stops a bathroom that is simply humid all day from starting the fan. |
 | Above reference to stop | 5% | A run can end once the bathroom is within this of the reference and no longer rising. |
-| Rise to shower | 5% | A humid run becomes a shower run once its peak climbs this far above its start humidity. |
+| Rise to shower | 5% | A humid run becomes a shower run once its peak climbs this far above its start humidity. A manual run becomes one once humidity is this far above the lowest seen during it. |
 | Drop from peak | 5% | How far below the peak the room must fall before it can count as settled. |
 | Settled rate | 0.15 %/min | Settled means humidity falls no faster than this (and isn't rising)… |
 | Settled for | 3 min | …for this long. A settled room ends the run, even on a humid day. |
@@ -129,7 +129,7 @@ Percentages are relative humidity points.
 | Never run longer than | 180 min | The overall cap: the fan never runs longer than this, counted from when it came on. You get an alert if none was sent yet. |
 | Give up after (no shower) | 20 min | A run that isn't a shower run and has dropped less than "must drop by" after this long ends quietly. This is for open windows on a humid day. |
 | Must drop by | 2% | See "give up after". |
-| Manual run time | 20 min | How long a manual run lasts. If the room is humid when the time is up, the run becomes a humid or shower run instead of stopping. |
+| Manual run time | 20 min | How long a manual run lasts. At the first sign of a shower it becomes a shower run without waiting for this. If the room is humid when the time is up, the run becomes a humid or shower run instead of stopping. |
 
 A shower counts as ended once humidity is 2% below the peak. If humidity then climbs 2.5% or more above its lowest since, that's a second shower. The run carries on, judged by the new shower: its peak, the minimum run time and the alert clock start again, and a run that was not clearing goes back to `shower`. The overall cap still counts from when the fan came on. The 2% and 2.5% are fixed, not settings.
 
@@ -140,8 +140,8 @@ A shower counts as ended once humidity is 2% below the peak. If humidity then cl
 | Status | Meaning |
 | --- | --- |
 | `idle` | No run. The helper is watching the humidity and the fan is off. |
-| `manual` | A person turned the fan on: the wall switch, a dashboard, voice or the Run button. It turns off after the manual run time, unless the room is humid by then. |
-| `shower` | A shower run: a fast rise, the hard limit, or a humid run whose peak climbed by the rise to shower. Only shower runs alert. |
+| `manual` | A person turned the fan on: the wall switch, a dashboard, voice or the Run button. It turns off after the manual run time, unless there is a sign of a shower before then (the run becomes `shower` at once) or the room is humid by then. |
+| `shower` | A shower run: a fast rise, the hard limit, or a humid or manual run in which humidity climbed by the rise to shower. Only shower runs alert. |
 | `humid` | The bathroom is above the reference and rising, with no sign of a shower yet. |
 | `not_clearing` | A shower run that wasn't clear by "alert after the shower". The alert has been sent, and the fan is on its extra run time. |
 | `hands_off` | Automatic control is off. The helper starts nothing, switches nothing and tracks nothing. |
@@ -152,7 +152,7 @@ The **reference is paused** while any pause entity is on. That shows as the `ref
 
 Other attributes:
 
-- `reason`: why the run started (`fast_rise`, `hard_limit`, `above_reference`, `manual` or `restart`).
+- `reason`: why the run started (`fast_rise`, `hard_limit`, `rise_to_shower`, `above_reference`, `manual` or `restart`). `rise_to_shower` is a shower noticed during a manual run.
 - `started_at`, `fan_on_at`, `shower_ended_at`, `alert_due_at` and `ends_by`: the run's times.
 - `start_humidity`, `peak_humidity` (the latest shower's peak) and `reference_humidity`.
 - `stop_target`: the humidity at which the room counts as back to the reference, which is the reference plus "above reference to stop". A run can also end above it, once humidity has settled. It is empty when there is no run, during a manual run, and while there is no usable reference (none configured, unavailable or paused).

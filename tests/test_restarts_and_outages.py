@@ -255,7 +255,7 @@ def test_after_start_up_no_decision_is_made_until_the_humidity_sensor_has_a_valu
 
     assert room.times_of(FanOff) == []
     assert room.status.value == "shower"
-    assert room.status.attributes["reason"] == "hard_limit"
+    assert room.status.attributes["reason"] == "rise_to_shower"  # 25% above its lowest
 
 
 def test_after_two_minutes_with_no_humidity_value_the_start_up_wait_ends():
