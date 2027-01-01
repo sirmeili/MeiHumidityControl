@@ -1629,79 +1629,81 @@ class MeiHumidityControlHistory extends i {
       aria-label=${`${names.title} humidity history`}
       @close=${this._closed}
     >
-      <header>
-        <button class="close" aria-label="Close" title="Close" @click=${this._close}>×</button>
-        <div class="title">
-          <h2>${names.title}</h2>
-          <div class="sub">Humidity, last ${HISTORY_HOURS} hours</div>
-        </div>
-        <div class="now">
-          <div class="value">${humidityNow === undefined ? "–" : `${Math.round(humidityNow)}%`}</div>
-          <div class="state">${view.label}${running ? ` · ${minutes(now - running.start)}` : ""}</div>
-        </div>
-      </header>
-      <div class="chart">
-        <div class="plot">
-          <svg
-            viewBox="0 0 ${W} ${H}"
-            preserveAspectRatio="none"
-            role="img"
-            aria-label=${`${names.title} humidity over the last ${HISTORY_HOURS} hours`}
-            @pointermove=${(ev) => this._pointerMove(ev, from)}
-            @pointerleave=${this._pointerLeave}
-          >
-            <defs>
-              <pattern id=${HATCH} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
-                <line class="hatch" x1="0" y1="0" x2="0" y2="10"></line>
-              </pattern>
-            </defs>
-            ${grid.map((v) => w `<line class="grid" x1="0" x2=${W} y1=${chart.y(v)} y2=${chart.y(v)}></line>`)}
-            ${handsOff.map((h) => w `<rect
-                class="hands-off"
-                x=${chart.x(h.start)}
-                y="0"
-                width=${Math.max(Number(chart.x(h.end)) - Number(chart.x(h.start)), 0)}
-                height=${H}
-                fill="url(#${HATCH})"
-                aria-label="hands off"
-              ></rect>`)}
-            ${runs.map((run) => this._band(run, chart.x, now, this._samePointed(run)))}
-            ${chart.stopLine}
-            ${chart.lines}
-            ${this._hoverT === undefined
+      <div class="content">
+        <header>
+          <button class="close" aria-label="Close" title="Close" @click=${this._close}>×</button>
+          <div class="title">
+            <h2>${names.title}</h2>
+            <div class="sub">Humidity, last ${HISTORY_HOURS} hours</div>
+          </div>
+          <div class="now">
+            <div class="value">${humidityNow === undefined ? "–" : `${Math.round(humidityNow)}%`}</div>
+            <div class="state">${view.label}${running ? ` · ${minutes(now - running.start)}` : ""}</div>
+          </div>
+        </header>
+        <div class="chart">
+          <div class="plot">
+            <svg
+              viewBox="0 0 ${W} ${H}"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label=${`${names.title} humidity over the last ${HISTORY_HOURS} hours`}
+              @pointermove=${(ev) => this._pointerMove(ev, from)}
+              @pointerleave=${this._pointerLeave}
+            >
+              <defs>
+                <pattern id=${HATCH} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
+                  <line class="hatch" x1="0" y1="0" x2="0" y2="10"></line>
+                </pattern>
+              </defs>
+              ${grid.map((v) => w `<line class="grid" x1="0" x2=${W} y1=${chart.y(v)} y2=${chart.y(v)}></line>`)}
+              ${handsOff.map((h) => w `<rect
+                  class="hands-off"
+                  x=${chart.x(h.start)}
+                  y="0"
+                  width=${Math.max(Number(chart.x(h.end)) - Number(chart.x(h.start)), 0)}
+                  height=${H}
+                  fill="url(#${HATCH})"
+                  aria-label="hands off"
+                ></rect>`)}
+              ${runs.map((run) => this._band(run, chart.x, now, this._samePointed(run)))}
+              ${chart.stopLine}
+              ${chart.lines}
+              ${this._hoverT === undefined
             ? A
             : w `<line class="cursor" x1=${chart.x(this._hoverT)} x2=${chart.x(this._hoverT)} y1="0" y2=${H}></line>`}
-          </svg>
-          ${handsOff.map((h) => b `<span class="hands-off-label" style="left:${((h.start - from) / WINDOW_MS) * 100}%"
-                >hands off</span
-              >`)}
-          <div class="scale" aria-hidden="true">
-            ${grid.map((v) => b `<span style="top:${(Number(chart.y(v)) / H) * 100}%">${v}%</span>`)}
+            </svg>
+            ${handsOff.map((h) => b `<span class="hands-off-label" style="left:${((h.start - from) / WINDOW_MS) * 100}%"
+                  >hands off</span
+                >`)}
+            <div class="scale" aria-hidden="true">
+              ${grid.map((v) => b `<span style="top:${(Number(chart.y(v)) / H) * 100}%">${v}%</span>`)}
+            </div>
+            ${this._tooltip(names, runs, now)}
           </div>
-          ${this._tooltip(names, runs, now)}
+          <div class="marks" aria-hidden="true">
+            ${marks.map((t, i) => b `<span class=${i % 2 ? "minor" : ""} style="left:${((t - from) / WINDOW_MS) * 100}%"
+                  >${this._time(t)}</span
+                >`)}
+            <span class="end">now</span>
+          </div>
         </div>
-        <div class="marks" aria-hidden="true">
-          ${marks.map((t, i) => b `<span class=${i % 2 ? "minor" : ""} style="left:${((t - from) / WINDOW_MS) * 100}%"
-                >${this._time(t)}</span
-              >`)}
-          <span class="end">now</span>
-        </div>
-      </div>
-      <div class="keys">
-        <span class="key-humidity">— ${names.title}</span>
-        ${names.reference
+        <div class="keys">
+          <span class="key-humidity">— ${names.title}</span>
+          ${names.reference
             ? b `<span class="key-reference">— ${names.reference} (reference)</span>`
             : A}
-        ${stop !== undefined
+          ${stop !== undefined
             ? b `<span class="key-stop">- - clear at ${Math.round(stop)}%</span>`
             : A}
-      </div>
-      <h3>Runs in the last ${HISTORY_HOURS} hours</h3>
-      ${runs.length
+        </div>
+        <h3>Runs in the last ${HISTORY_HOURS} hours</h3>
+        ${runs.length
             ? b `<ul>
-            ${[...runs].reverse().map((run) => this._row(run, now))}
-          </ul>`
+              ${[...runs].reverse().map((run) => this._row(run, now))}
+            </ul>`
             : b `<p class="empty">No runs in the last ${HISTORY_HOURS} hours</p>`}
+      </div>
     </dialog>`;
     }
     /** A run's shading on the graph, in its status colour. A shower run that
@@ -1802,7 +1804,7 @@ MeiHumidityControlHistory.styles = [
         max-width: none;
         max-height: calc(100vh - 32px);
         box-sizing: border-box;
-        padding: 0 0 16px;
+        padding: 0;
         border: none;
         border-radius: var(--ha-dialog-border-radius, 24px);
         background: var(--ha-dialog-surface-background, var(--card-background-color, #fff));
@@ -1810,10 +1812,14 @@ MeiHumidityControlHistory.styles = [
         font-family: var(--ha-font-family-body, inherit);
         overflow: auto;
       }
+      .content {
+        padding-bottom: 16px;
+      }
       dialog::backdrop {
         background: var(--ha-dialog-scrim-color, rgba(0, 0, 0, 0.32));
       }
-      /* Full screen on a phone, as Home Assistant's own dialogs. */
+      /* Full screen on a phone, as Home Assistant's own dialogs. The content
+       * scrolls inside the padding, so it never shows under the system bars. */
       @media (max-width: 450px), (max-height: 500px) {
         dialog {
           width: 100vw;
@@ -1821,6 +1827,14 @@ MeiHumidityControlHistory.styles = [
           max-height: none;
           margin: 0;
           border-radius: 0;
+          padding: var(--safe-area-inset-top, 0px) var(--safe-area-inset-right, 0px)
+            var(--safe-area-inset-bottom, 0px) var(--safe-area-inset-left, 0px);
+          overflow: hidden;
+        }
+        .content {
+          height: 100%;
+          box-sizing: border-box;
+          overflow: auto;
         }
       }
       header {

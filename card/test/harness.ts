@@ -348,3 +348,20 @@ export async function dialogsClosed(page: Page): Promise<string[]> {
 export function historyPopup(page: Page) {
   return page.locator("mei-humidity-control-history").getByRole("dialog");
 }
+
+/** The parts of the screen the phone's system bars cover, in pixels. */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** Sets the safe-area insets on the page, as Home Assistant's frontend does. */
+export async function setSafeAreaInsets(page: Page, insets: Insets) {
+  await page.evaluate((insets) => {
+    for (const [side, size] of Object.entries(insets)) {
+      document.documentElement.style.setProperty(`--safe-area-inset-${side}`, `${size}px`);
+    }
+  }, insets);
+}

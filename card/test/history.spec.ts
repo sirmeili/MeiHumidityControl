@@ -2,7 +2,7 @@
 // bathroom humidity and the reference, from stubbed history replies and live
 // readings, the running run, hovering the graph, and closing it.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
   cardConfig,
@@ -14,7 +14,9 @@ import {
   liveReading,
   mountCard,
   pressBack,
+  setSafeAreaInsets,
   type HelperOptions,
+  type Insets,
   type MountOptions,
 } from "./harness";
 
@@ -573,3 +575,96 @@ test("on a wide screen the popup doesn't fill it", async ({ page }) => {
   expect(box.width).toBeLessThan(1280);
   expect(box.height).toBeLessThan(900);
 });
+
+interface Phone {
+  name: string;
+  screen: { width: number; height: number };
+  insets: Insets;
+}
+
+/** Phone screens with system bars: the status bar on top and the gesture bar
+ * below, and in landscape a camera cutout and a button bar at the sides. */
+const PHONES: Phone[] = [
+  {
+    name: "a phone",
+    screen: { width: 390, height: 844 },
+    insets: { top: 48, right: 10, bottom: 34, left: 14 },
+  },
+  {
+    name: "a landscape phone",
+    screen: { width: 844, height: 390 },
+    insets: { top: 24, right: 48, bottom: 20, left: 40 },
+  },
+];
+
+/** Opens the popup on `phone`, with its insets set on the page. */
+async function openPopupOnPhone(page: Page, phone: Phone, helper: HelperOptions = {}) {
+  await page.setViewportSize(phone.screen);
+  const popup = await openPopup(page, helper);
+  await setSafeAreaInsets(page, phone.insets);
+  return popup;
+}
+
+/** What of the popup's content is under the system bars: the elements found
+ * there, other than the popup's own background. */
+async function contentUnderSystemBars(popup: Locator, insets: Insets): Promise<string[]> {
+  return popup.evaluate((dialog, insets) => {
+    const root = dialog.getRootNode() as ShadowRoot;
+    const found = new Set<string>();
+    for (let y = 1; y < innerHeight; y += 4) {
+      for (let x = 1; x < innerWidth; x += 4) {
+        const safe =
+          x >= insets.left &&
+          x < innerWidth - insets.right &&
+          y >= insets.top &&
+          y < innerHeight - insets.bottom;
+        if (safe) continue;
+        const element = root.elementFromPoint(x, y);
+        if (element !== dialog) found.add(element?.outerHTML.slice(0, 60) ?? "nothing");
+      }
+    }
+    return [...found];
+  }, insets);
+}
+
+for (const phone of PHONES) {
+  const { name, screen, insets } = phone;
+  test(`on ${name} the popup fills the screen with its content clear of the system bars`, async ({ page }) => {
+    const popup = await openPopupOnPhone(page, phone);
+    expect(await popup.boundingBox()).toEqual({ x: 0, y: 0, ...screen });
+    const close = (await popup.getByRole("button", { name: "Close" }).boundingBox())!;
+    expect(close.y).toBeGreaterThanOrEqual(insets.top);
+    expect(close.x).toBeGreaterThanOrEqual(insets.left);
+    expect(await contentUnderSystemBars(popup, insets)).toEqual([]);
+  });
+}
+
+/** A day with enough runs to scroll the popup on any phone. */
+const MANY_RUNS = Array.from({ length: 20 }, (_, i) =>
+  logged("manual", (21 - i) * 60, (21 - i) * 60 - 20, "time_up", "Off: manual run time of 20 min is up", 61),
+);
+
+for (const phone of PHONES) {
+  const { name, screen, insets } = phone;
+  test(`on ${name} the popup's content stays clear of the system bars while scrolling`, async ({ page }) => {
+    const popup = await openPopupOnPhone(page, phone, { attributes: { run_log: MANY_RUNS } });
+    const lastRun = popup.getByRole("listitem").last();
+    await page.mouse.move(screen.width / 2, screen.height / 2);
+
+    // Part way, so content is cut off at both the top and the bottom.
+    const before = (await lastRun.boundingBox())!.y;
+    await page.mouse.wheel(0, 200);
+    await expect.poll(async () => (await lastRun.boundingBox())!.y).toBe(before - 200);
+    expect(await contentUnderSystemBars(popup, insets)).toEqual([]);
+
+    // To the end.
+    await page.mouse.wheel(0, 5000);
+    await expect
+      .poll(async () => {
+        const box = (await lastRun.boundingBox())!;
+        return box.y + box.height;
+      })
+      .toBeLessThanOrEqual(screen.height - insets.bottom);
+    expect(await contentUnderSystemBars(popup, insets)).toEqual([]);
+  });
+}
