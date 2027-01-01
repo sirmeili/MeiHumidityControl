@@ -335,14 +335,11 @@ def _decide(s, t, humidity, rate, tuning, config, actions) -> None:
 
     if s.run is None:
         if fast_rise:
-            _start(s, t, humidity, "fast_rise", f"On: humidity rising {rate:.1f} %/min", actions)
+            seen = _condition_seen("fast_rise", humidity, rate, tuning)
+            _start(s, t, humidity, "fast_rise", f"On: {seen}", actions)
         elif hard_limit:
-            _start(
-                s, t, humidity, "hard_limit",
-                f"On: humidity {_rounded(humidity)}% is above the "
-                f"{_rounded(tuning.hard_limit)}% limit",
-                actions,
-            )
+            seen = _condition_seen("hard_limit", humidity, rate, tuning)
+            _start(s, t, humidity, "hard_limit", f"On: {seen}", actions)
         elif above_reference:
             _start(
                 s, t, humidity, "above_reference",
@@ -486,6 +483,13 @@ def _shower_condition_held(s: State, run: Run, t: float) -> str | None:
     return None
 
 
+def _condition_seen(condition: str, humidity: float, rate: float, tuning: Tuning) -> str:
+    """A fast rise or the hard limit, as words for a decision."""
+    if condition == "fast_rise":
+        return f"humidity rising {rate:.1f} %/min"
+    return f"humidity {_rounded(humidity)}% is above the {_rounded(tuning.hard_limit)}% limit"
+
+
 def _held_during(clock: StartClock, run: Run, t: float, hold_for: float) -> bool:
     """Whether a start condition has held for `hold_for` since the run started."""
     return clock.since is not None and t - max(clock.since, run.started_at) >= hold_for
@@ -522,33 +526,30 @@ def _decide_manual(s, t, humidity, rate, reference, tuning, config, actions) -> 
     if t >= _cap_at(run, tuning):
         _end_at_cap(s, t, tuning, actions)
         return
-    above_limit = (
-        f"humidity {_rounded(humidity)}% is above the {_rounded(tuning.hard_limit)}% limit"
-    )
-    shower = "Shower during manual run"
     # Rounded, so that a rise of exactly the rise to shower counts.
     rise = round(humidity - run.lowest_in_manual_run, 2)
-    held = _shower_condition_held(s, run, t)
     if rise >= tuning.rise_to_shower:
         _convert(
             s, t, humidity, "rise_to_shower",
-            f"{shower}: humidity up {_rounded(rise)}% since {_rounded(run.lowest_in_manual_run)}%",
+            f"Shower during manual run: humidity up {_rounded(rise)}% "
+            f"since {_rounded(run.lowest_in_manual_run)}%",
         )
         return
-    if held == "fast_rise":
-        _convert(s, t, humidity, held, f"{shower}: humidity rising {rate:.1f} %/min")
-        return
-    if held == "hard_limit":
-        _convert(s, t, humidity, held, f"{shower}: {above_limit}")
+    condition = _shower_condition_held(s, run, t)
+    if condition is not None:
+        seen = _condition_seen(condition, humidity, rate, tuning)
+        _convert(s, t, humidity, condition, f"Shower during manual run: {seen}")
         return
     if t < _manual_ends_at(run, tuning):
         return
     # A fast rise or the hard limit counts here even if it hasn't held for its usual time.
     up = "Manual run time up"
     if rate is not None and rate > tuning.fast_rise_rate:
-        _convert(s, t, humidity, "fast_rise", f"{up}, humidity rising {rate:.1f} %/min")
+        seen = _condition_seen("fast_rise", humidity, rate, tuning)
+        _convert(s, t, humidity, "fast_rise", f"{up}, {seen}")
     elif humidity > tuning.hard_limit:
-        _convert(s, t, humidity, "hard_limit", f"{up}, {above_limit}")
+        seen = _condition_seen("hard_limit", humidity, rate, tuning)
+        _convert(s, t, humidity, "hard_limit", f"{up}, {seen}")
     elif reference is not None and humidity - reference > tuning.above_reference_to_start:
         _convert(
             s, t, humidity, "above_reference",

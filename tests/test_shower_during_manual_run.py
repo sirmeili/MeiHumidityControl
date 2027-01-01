@@ -63,8 +63,8 @@ def replay_guest_bath(until: str) -> Bathroom:
     return room
 
 
-def dry_room(tuning=None, humidity=50, config=None):
-    room = Bathroom(tuning, config)
+def dry_room(tuning=None, humidity=50):
+    room = Bathroom(tuning)
     room.humidity(humidity)
     room.play(10, humidity)
     return room
@@ -213,13 +213,13 @@ def test_a_slow_drift_smaller_than_the_rise_to_shower_does_not_convert():
 
 def test_a_fast_rise_that_began_before_the_manual_run_counts_from_the_runs_start():
     room = dry_room(Tuning(rise_to_shower=20))
-    room.play(3, ramp(50, 1.6))  # over the fast-rise rate for less than a minute
+    room.play(3.5, ramp(50, 1.6))  # over the fast-rise rate for less than a minute
     assert room.status.rate > 0.8
     assert room.status.value == "idle"
     room.fan_turned_on()
-    room.play(0.5, ramp(54.8, 1.6))
-    assert room.status.value == "manual"  # a minute of fast rise, half of it in this run
     room.play(0.5, ramp(55.6, 1.6))
+    assert room.status.value == "manual"  # a minute of fast rise, half of it in this run
+    room.play(0.5, ramp(56.4, 1.6))
 
     assert room.status.value == "shower"
     assert room.actions() == []
