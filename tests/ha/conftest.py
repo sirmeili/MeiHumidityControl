@@ -38,6 +38,22 @@ async def add_helper(
     return entry
 
 
+async def open_configure(hass: HomeAssistant, entry: MockConfigEntry, step: str):
+    """Open the helper's Configure and pick `step` from its menu; returns the form."""
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    return await hass.config_entries.options.async_configure(
+        menu["flow_id"], {"next_step_id": step}
+    )
+
+
+def suggested(result) -> dict:
+    """The values the form opens with."""
+    return {
+        str(key): (key.description or {}).get("suggested_value")
+        for key in result["data_schema"].schema
+    }
+
+
 class Clock:
     """Moves Home Assistant's time on, firing the time listeners (the 30-s tick)
     every 30 seconds on the way."""

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import fields, replace
+from dataclasses import asdict, fields
 from collections import deque
 from collections.abc import Callable
 from datetime import timedelta
@@ -62,17 +62,13 @@ def _store(hass: HomeAssistant, entry: ConfigEntry) -> Store:
 
 
 def _tuning_store(hass: HomeAssistant, entry: ConfigEntry) -> Store:
-    """The number entities' values, kept apart from the core's state."""
+    """The tuning values, kept apart from the core's state."""
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.tuning")
 
 
 async def async_remove_saved_state(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await _store(hass, entry).async_remove()
     await _tuning_store(hass, entry).async_remove()
-
-
-def _tuning_dict(tuning: Tuning) -> dict[str, float]:
-    return {f.name: getattr(tuning, f.name) for f in fields(Tuning)}
 
 
 def _on_off(state: State | None) -> bool | None:
@@ -124,10 +120,10 @@ class Controller:
     def tuning(self) -> Tuning:
         return self._tuning
 
-    def set_tuning(self, name: str, value: float) -> None:
-        """A number entity changed `name`: save it and evaluate with it at once."""
-        self._tuning = replace(self._tuning, **{name: value})
-        self._track(self._tuning_store.async_save(_tuning_dict(self._tuning)))
+    def set_tuning(self, tuning: Tuning) -> None:
+        """The tuning form or the manual run time changed: save the values and evaluate with them at once."""
+        self._tuning = tuning
+        self._track(self._tuning_store.async_save(asdict(tuning)))
         self._step(TuningChanged())
 
     @property

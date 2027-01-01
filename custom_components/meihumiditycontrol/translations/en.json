@@ -31,6 +31,13 @@
     "step": {
       "init": {
         "title": "Humidity control",
+        "menu_options": {
+          "sensors_and_fan": "Sensors and fan",
+          "tuning": "Tuning"
+        }
+      },
+      "sensors_and_fan": {
+        "title": "Sensors and fan",
         "description": "Change the helper's settings. Saving keeps a run in progress.",
         "data": {
           "humidity_sensor": "Humidity sensor",
@@ -46,11 +53,74 @@
           "pause_entities": "Optional: switches, fans, binary sensors or input booleans (e.g. a window fan or window sensors). While any is on, the reference is ignored.",
           "alert_targets": "Optional: notify entities and mobile app devices that get the not-clearing alert. Only mobile app targets get the Turn off and Keep going buttons; the others get the text only. The meihumiditycontrol_alert event fires either way."
         }
+      },
+      "tuning": {
+        "title": "Tuning",
+        "description": "When the fan starts and stops. The defaults suit most bathrooms. Saving doesn't end or restart a run in progress, but the new values decide when it ends. Percentages are relative humidity points.",
+        "sections": {
+          "starting": {
+            "name": "When the fan starts",
+            "description": "What counts as a shower or a humid bathroom.",
+            "data": {
+              "fast_rise_rate": "Fast-rise rate",
+              "hard_limit": "Hard limit",
+              "above_reference_to_start": "Above reference to start",
+              "reference_rise_rate": "Reference rise rate",
+              "rise_to_shower": "Rise to shower"
+            },
+            "data_description": {
+              "fast_rise_rate": "Humidity rising faster than this for 1 minute starts a shower run. Default 0.8 %/min.",
+              "hard_limit": "Humidity above this for 2 minutes starts a shower run, with or without a reference. Default 80%.",
+              "above_reference_to_start": "How far above the reference the bathroom must be for 2 minutes, while still rising, to start a humid run. Default 10%.",
+              "reference_rise_rate": "How fast humidity must be rising for \"Above reference to start\" to count, so a bathroom that is simply humid all day doesn't start the fan. Default 0.3 %/min.",
+              "rise_to_shower": "How far humidity must climb during a humid or manual run before it counts as a shower. Default 5%."
+            }
+          },
+          "stopping": {
+            "name": "When the fan stops",
+            "description": "What counts as clear. A run ends when the bathroom is back near the reference, or when its humidity has settled.",
+            "data": {
+              "above_reference_to_stop": "Above reference to stop",
+              "drop_from_peak": "Drop from peak",
+              "settled_rate": "Settled rate",
+              "settled_for": "Settled for",
+              "minimum_run_time": "Minimum run time"
+            },
+            "data_description": {
+              "above_reference_to_stop": "The fan can stop once the bathroom is within this of the reference and no longer rising. Default 5%.",
+              "drop_from_peak": "How far humidity must fall from its peak, the highest point, before the fan can stop because the room has settled. Default 5%.",
+              "settled_rate": "Humidity counts as settled while it falls no faster than this and isn't rising. Default 0.15 %/min.",
+              "settled_for": "How long humidity must stay settled before the fan stops, even on a humid day. Default 3 min.",
+              "minimum_run_time": "No run ends by itself sooner than this, so the fan doesn't flicker on and off. Only you, or \"Never run longer than\", can stop it sooner. Default 10 min."
+            }
+          },
+          "limits_and_alerts": {
+            "name": "Time limits and alerts",
+            "description": "What happens when the bathroom isn't clearing.",
+            "data": {
+              "alert_after_shower": "Alert after the shower",
+              "extra_run_time_after_alert": "Extra run time after alert",
+              "never_run_longer_than": "Never run longer than",
+              "give_up_after": "Give up after (no shower)",
+              "must_drop_by": "Must drop by"
+            },
+            "data_description": {
+              "alert_after_shower": "A shower run still not clear this long after the shower ended sends the alert. A humid run turns the fan off quietly this long after it started. Default 45 min.",
+              "extra_run_time_after_alert": "How long the fan keeps going after the alert before it turns off. Default 60 min.",
+              "never_run_longer_than": "The fan never runs longer than this, counted from when it came on. A shower run that reaches this sends the alert if none was sent yet. Default 180 min.",
+              "give_up_after": "A run without a shower ends quietly after this long if humidity has barely dropped, such as with a window open on a humid day. Default 20 min.",
+              "must_drop_by": "How much humidity must have dropped by the \"Give up after\" time for the run to go on. Default 2%."
+            }
+          }
+        }
       }
     },
     "error": {
       "same_as_humidity_sensor": "The reference must be a different sensor from the humidity sensor.",
       "fan_in_use": "This fan is already controlled by another Humidity control helper."
+    },
+    "abort": {
+      "not_running": "This helper isn't running, so its tuning can't be changed. Check the Home Assistant log for why."
     }
   },
   "entity": {
@@ -87,51 +157,6 @@
       }
     },
     "number": {
-      "fast_rise_rate": {
-        "name": "Fast-rise rate"
-      },
-      "hard_limit": {
-        "name": "Hard limit"
-      },
-      "above_reference_to_start": {
-        "name": "Above reference to start"
-      },
-      "reference_rise_rate": {
-        "name": "Reference rise rate"
-      },
-      "above_reference_to_stop": {
-        "name": "Above reference to stop"
-      },
-      "rise_to_shower": {
-        "name": "Rise to shower"
-      },
-      "drop_from_peak": {
-        "name": "Drop from peak"
-      },
-      "settled_rate": {
-        "name": "Settled rate"
-      },
-      "settled_for": {
-        "name": "Settled for"
-      },
-      "minimum_run_time": {
-        "name": "Minimum run time"
-      },
-      "alert_after_shower": {
-        "name": "Alert after the shower"
-      },
-      "extra_run_time_after_alert": {
-        "name": "Extra run time after alert"
-      },
-      "never_run_longer_than": {
-        "name": "Never run longer than"
-      },
-      "give_up_after": {
-        "name": "Give up after (no shower)"
-      },
-      "must_drop_by": {
-        "name": "Must drop by"
-      },
       "manual_run_time": {
         "name": "Manual run time"
       }

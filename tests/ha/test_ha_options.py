@@ -6,7 +6,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import async_mock_service
 
-from .conftest import DOMAIN, HUMIDITY, STATUS, Clock, add_helper, set_humidity
+from .conftest import (
+    DOMAIN,
+    HUMIDITY,
+    STATUS,
+    Clock,
+    add_helper,
+    open_configure,
+    set_humidity,
+    suggested,
+)
 
 REFERENCE = "sensor.bedroom_humidity"
 WINDOW_FAN = "switch.window_fan"
@@ -187,14 +196,6 @@ async def test_the_form_refuses_a_fan_another_helper_already_controls(
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
 
 
-def suggested(result) -> dict:
-    """The values the form opens with."""
-    return {
-        str(key): (key.description or {}).get("suggested_value")
-        for key in result["data_schema"].schema
-    }
-
-
 async def test_configure_changes_every_setting_but_the_name(hass: HomeAssistant) -> None:
     set_humidity(hass, 55)
     set_reference(hass, 50)
@@ -202,7 +203,7 @@ async def test_configure_changes_every_setting_but_the_name(hass: HomeAssistant)
     hass.states.async_set(WINDOW_FAN, "on")
     entry = await add_helper(hass, reference=REFERENCE)
 
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await open_configure(hass, entry, "sensors_and_fan")
     assert result["type"] is FlowResultType.FORM
     assert set(fields(result)) >= {"humidity_sensor", "fan", "reference", "pause_entities"}
     assert "name" not in fields(result)
@@ -222,7 +223,7 @@ async def test_configure_changes_every_setting_but_the_name(hass: HomeAssistant)
     assert status.attributes["reference_paused"] is True
     assert entry.title == "Master Bath"
 
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await open_configure(hass, entry, "sensors_and_fan")
     assert suggested(result)["reference"] is None
     assert suggested(result)["pause_entities"] == [WINDOW_FAN]
 
@@ -241,7 +242,7 @@ async def test_saving_configure_mid_run_keeps_the_run(hass: HomeAssistant, clock
     before = hass.states.get(STATUS)
     assert before.state == "shower"
 
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await open_configure(hass, entry, "sensors_and_fan")
     await hass.config_entries.options.async_configure(
         result["flow_id"],
         {"humidity_sensor": HUMIDITY, "fan": "fan.bath_fan", "reference": REFERENCE},
@@ -267,7 +268,7 @@ async def test_a_pause_entity_taken_out_in_configure_no_longer_pauses_the_refere
     entry = await add_helper(hass, reference=REFERENCE, pause_entities=[WINDOW_FAN])
     assert hass.states.get(STATUS).attributes["reference_paused"] is True
 
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await open_configure(hass, entry, "sensors_and_fan")
     await hass.config_entries.options.async_configure(
         result["flow_id"],
         {"humidity_sensor": HUMIDITY, "fan": "fan.bath_fan", "reference": REFERENCE},
@@ -284,7 +285,7 @@ async def test_configure_refuses_what_the_setup_form_refuses(hass: HomeAssistant
     await add_helper(hass)
     guest = await add_helper(hass, fan="fan.guest_fan")
 
-    result = await hass.config_entries.options.async_init(guest.entry_id)
+    result = await open_configure(hass, guest, "sensors_and_fan")
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {"humidity_sensor": HUMIDITY, "fan": "fan.bath_fan", "reference": HUMIDITY},
@@ -355,7 +356,7 @@ async def test_configure_changes_the_alert_targets(hass: HomeAssistant, clock: C
     hass.states.async_set("fan.bath_fan", "off")
     entry = await add_helper(hass, alert_targets=[PHONE])
 
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await open_configure(hass, entry, "sensors_and_fan")
     assert set(target_choices(result)) == {PHONE, CHAT}
     assert suggested(result)["alert_targets"] == [PHONE]
     await hass.config_entries.options.async_configure(
@@ -376,10 +377,10 @@ async def test_configure_changes_the_alert_targets(hass: HomeAssistant, clock: C
     assert call.data["entity_id"] == CHAT
 
     # Clearing the field in Configure leaves no targets.
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await open_configure(hass, entry, "sensors_and_fan")
     await hass.config_entries.options.async_configure(
         result["flow_id"], {"humidity_sensor": HUMIDITY, "fan": "fan.bath_fan"}
     )
     await hass.async_block_till_done()
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await open_configure(hass, entry, "sensors_and_fan")
     assert not suggested(result)["alert_targets"]
