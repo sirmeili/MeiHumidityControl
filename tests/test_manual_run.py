@@ -192,11 +192,11 @@ def test_run_during_a_run_leaves_it_as_it_is():
 
 
 def test_a_manual_run_above_the_hard_limit_when_its_time_is_up_becomes_a_shower_run():
-    room = dry_room(Tuning(manual_run_time=20, hard_limit=80))
+    room = dry_room(Tuning(manual_run_time=20, hard_limit=80), humidity=78)
     room.fan_turned_on()
     fan_on_at = room.now
-    room.play(5, 50)
-    room.play(15, 82)  # humid by the time the manual run is up, but not rising
+    room.play(19, 78)
+    room.play(1, 82)  # above the limit when the time is up, too briefly to convert before
 
     assert room.actions() == []  # the fan stays on: no off, no second on
     assert room.status.value == "shower"
@@ -236,11 +236,12 @@ def test_a_paused_reference_does_not_make_the_room_humid_at_the_end_of_a_manual_
 def test_a_manual_run_still_rising_fast_when_its_time_is_up_becomes_a_shower_run():
     room = dry_room(Tuning(manual_run_time=20, fast_rise_rate=0.8))
     room.fan_turned_on()
-    room.play(16, 50)
-    room.play(4, ramp(50, 1.5))  # a shower starting just before the time is up
+    room.play(17, 50)
+    room.play(3, ramp(50, 1.6))  # a shower starting just before the time is up
 
     assert room.status.value == "shower"
     assert room.status.attributes["reason"] == "fast_rise"
+    assert room.status.attributes["last_decision"].startswith("Manual run time up, ")
     assert room.actions() == []
 
 

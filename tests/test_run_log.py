@@ -130,15 +130,15 @@ def test_a_manual_run_whose_time_is_up_is_logged_with_its_peak():
     room = settled_room(Tuning(manual_run_time=20), humidity=50)
     room.fan_turned_on()
     started = room.now
-    # Up to 58% and back down to 54%: never humid enough to convert.
-    room.play(25, lambda t: 50 + t / 2 if t <= 16 else max(58 - (t - 16), 54))
+    # Up to 54% and back down to 52%: less than the rise to shower, so no conversion.
+    room.play(25, lambda t: 50 + t / 4 if t <= 16 else max(54 - (t - 16), 52))
 
     [entry] = run_log(room)
     assert entry["kind"] == "manual"
     assert entry["start"] == started
     assert entry["end"] == at(ended(room))
     assert entry["end"] == started + timedelta(minutes=20)
-    assert entry["peak"] == 58
+    assert entry["peak"] == 54
     assert entry["end_reason"] == "time_up"
     assert entry["decision"] == "Off: manual run time of 20 min is up"
 
@@ -238,11 +238,11 @@ def test_entries_drop_off_once_they_ended_more_than_24_hours_ago():
 
 
 def test_a_manual_run_that_becomes_a_shower_run_is_logged_and_the_shower_run_follows():
-    room = settled_room(Tuning(manual_run_time=20, hard_limit=80), humidity=50)
+    room = settled_room(Tuning(manual_run_time=20, hard_limit=80), humidity=78)
     room.fan_turned_on()
     started = room.now
-    room.play(5, 50)
-    room.play(15, 82)  # above the hard limit when the manual run's time is up
+    room.play(19, 78)
+    room.play(1, 82)  # above the hard limit when the manual run's time is up
     assert room.status.value == "shower"
     converted = room.status.attributes["started_at"]
 

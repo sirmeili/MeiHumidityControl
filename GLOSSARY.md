@@ -9,7 +9,7 @@ One stretch of the fan being managed, from the moment a start rule fires to the 
 _Avoid_: Cycle, session
 
 **Shower run**:
-A run caused by a shower: a fast rise, the hard limit, or a humid run whose peak climbed by the rise to shower. Only shower runs send alerts.
+A run caused by a shower: a fast rise, the hard limit, a humid run whose peak climbed by the rise to shower, or a manual run that showed any sign of a shower. Only shower runs send alerts.
 
 **Humid run**:
 A run started because the bathroom is above the reference and rising, with no sign of a shower yet.
@@ -18,7 +18,7 @@ A run started because the bathroom is above the reference and rising, with no si
 A run started by a person turning the fan on (wall switch, dashboard, voice, the Run button). The helper's own turn-on never starts one.
 
 **Conversion**:
-When a manual run's time is up and the room is humid, it ends and a new humid or shower run begins in its place, with a fresh start, start humidity and peak.
+A manual run ending with a new run beginning in its place, with a fresh start, start humidity and peak, while the fan stays on. It becomes a shower run at the first sign of a shower (the rise to shower, a fast rise or the hard limit), or a humid or shower run if the room is humid when its time is up.
 
 **Fan on time**:
 When the fan came on for the current stretch, which can span a manual run and the run it converted into. The overall cap counts from here.
@@ -45,7 +45,7 @@ Humidity climbing faster than the fast-rise rate for a minute: the clearest sign
 A humidity above which the fan always runs, reference or not.
 
 **Rise to shower**:
-How far a humid run's peak must climb above its start humidity before it counts as a shower run.
+How far humidity must climb during a humid or manual run before it counts as a shower. A humid run measures from its start humidity to its peak; a manual run measures from the lowest humidity seen during it, because the fan may dry the room before the shower.
 _Avoid_: Drop from peak (that is a different setting)
 
 **Drop from peak**:
