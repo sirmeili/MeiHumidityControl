@@ -14,7 +14,7 @@ import {
   type ActionSettings,
   type Gesture,
 } from "./actions";
-import { controlsFor, manualRunTimeEntity, type Control } from "./controls";
+import { controlsFor, type Control } from "./controls";
 import "./editor";
 import { openHistory } from "./history-popup";
 import { gaugeStyles } from "./gauge";
@@ -100,8 +100,6 @@ class MeiHumidityControlCard extends LitElement {
       !old ||
       !id ||
       old.states[id] !== this.hass!.states[id] ||
-      // The Run button's label follows the manual run time.
-      this._manualRunTimeChanged(old) ||
       (device !== undefined && old.devices?.[device] !== this.hass!.devices?.[device])
     );
   }
@@ -139,11 +137,6 @@ class MeiHumidityControlCard extends LitElement {
         ${this._layout.render(names, view, ctx)}
       </ha-card>
     `;
-  }
-
-  private _manualRunTimeChanged(old: HomeAssistant): boolean {
-    const id = manualRunTimeEntity(this.hass!, this._config?.device);
-    return id !== undefined && old.states[id] !== this.hass!.states[id];
   }
 
   private _call(control: Control) {

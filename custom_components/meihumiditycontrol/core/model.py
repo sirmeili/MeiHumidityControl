@@ -9,7 +9,7 @@ from typing import Any
 
 @dataclass(frozen=True)
 class Tuning:
-    """Tuning values, one number entity each. Passed in with every step.
+    """Tuning values, set in the tuning form under Configure. Passed in with every step.
 
     Percentages are relative humidity points, rates are %/min, times are minutes.
     """

@@ -246,15 +246,6 @@ function referencePausedByText(view) {
 // while running, Run (labelled with the manual run time) while idle, and Resume
 // plus Turn off (if the fan is on) while hands off. Each presses one of the
 // helper's own entities, found on its device by translation key.
-/** The helper's Manual run time number entity, whose value labels the Run button. */
-function manualRunTimeEntity(hass, deviceId) {
-    return findEntity(hass, deviceId, "manual_run_time");
-}
-function manualRunTime(hass, deviceId) {
-    const id = manualRunTimeEntity(hass, deviceId);
-    const value = id ? Number(hass.states[id]?.state) : NaN;
-    return Number.isFinite(value) ? value : undefined;
-}
 function controlsFor(view, hass, deviceId) {
     const entity = (key) => findEntity(hass, deviceId, key);
     const press = (key, label, title) => {
@@ -268,7 +259,7 @@ function controlsFor(view, hass, deviceId) {
         ];
     }
     if (view.value === "idle") {
-        const minutes = manualRunTime(hass, deviceId);
+        const minutes = attrNumber(view, "manual_run_time");
         return press("run", minutes === undefined ? "Run" : `Run ${minutes} min`, "Run the fan for the manual run time");
     }
     if (view.value === "hands_off") {
@@ -2128,8 +2119,6 @@ class MeiHumidityControlCard extends i {
         return (!old ||
             !id ||
             old.states[id] !== this.hass.states[id] ||
-            // The Run button's label follows the manual run time.
-            this._manualRunTimeChanged(old) ||
             (device !== undefined && old.devices?.[device] !== this.hass.devices?.[device]));
     }
     render() {
@@ -2166,10 +2155,6 @@ class MeiHumidityControlCard extends i {
         ${this._layout.render(names, view, ctx)}
       </ha-card>
     `;
-    }
-    _manualRunTimeChanged(old) {
-        const id = manualRunTimeEntity(this.hass, this._config?.device);
-        return id !== undefined && old.states[id] !== this.hass.states[id];
     }
     _call(control) {
         this.hass?.callService(control.domain, control.service, { entity_id: control.entityId });

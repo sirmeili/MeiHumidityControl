@@ -9,6 +9,7 @@ import voluptuous as vol
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlowWithReload,
@@ -27,6 +28,8 @@ from .const import (
     PAUSE_DOMAINS,
     settings_of,
 )
+from .controller import Controller
+from .tuning_form import TUNING_SCHEMA, form_values, tuning_from_form
 
 
 def _humidity_sensor_selector() -> selector.EntitySelector:
@@ -131,10 +134,16 @@ class HumidityControlConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class HumidityControlOptionsFlow(OptionsFlowWithReload):
-    """Configure: change any setting but the name. Saving reloads the helper,
-    which resumes its run from the saved state."""
+    """Configure: a menu with the setup form's settings (all but the name) and the
+    tuning. Saving settings reloads the helper, which resumes its run from the
+    saved state; saving tuning changes the running helper, without a reload."""
 
     async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return self.async_show_menu(menu_options=["sensors_and_fan", "tuning"])
+
+    async def async_step_sensors_and_fan(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -152,9 +161,27 @@ class HumidityControlOptionsFlow(OptionsFlowWithReload):
                     }
                 )
         return self.async_show_form(
-            step_id="init",
+            step_id="sensors_and_fan",
             data_schema=self.add_suggested_values_to_schema(
                 _options_schema(self.hass), user_input or settings_of(self.config_entry)
             ),
             errors=errors,
+        )
+
+    async def async_step_tuning(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_running")
+        controller: Controller = self.config_entry.runtime_data
+        if user_input is not None:
+            controller.set_tuning(tuning_from_form(user_input))
+            # Tuning has its own store: the options stay as they are, so the
+            # helper isn't reloaded.
+            return self.async_create_entry(data=dict(self.config_entry.options))
+        return self.async_show_form(
+            step_id="tuning",
+            data_schema=self.add_suggested_values_to_schema(
+                TUNING_SCHEMA, form_values(controller.tuning)
+            ),
         )

@@ -6,7 +6,7 @@ from pathlib import Path
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
 from homeassistant.core import HomeAssistant
 
-from .conftest import HUMIDITY, STATUS, add_helper, set_humidity
+from .conftest import HUMIDITY, STATUS, add_helper, open_configure, set_humidity
 
 CARD_FILE = (
     Path(__file__).parents[2]
@@ -42,7 +42,7 @@ async def test_the_status_names_the_sensors_the_graph_reads(hass: HomeAssistant)
     assert attributes["humidity_sensor"] == HUMIDITY
     assert attributes["reference_sensor"] == "sensor.bedroom_humidity"
 
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await open_configure(hass, entry, "sensors_and_fan")
     await hass.config_entries.options.async_configure(
         result["flow_id"], {"humidity_sensor": HUMIDITY, "fan": "fan.bath_fan"}
     )

@@ -4,7 +4,7 @@
 // helper's own entities, found on its device by translation key.
 
 import type { HomeAssistant } from "./hass";
-import { findEntity, type StatusView } from "./status";
+import { attrNumber, findEntity, type StatusView } from "./status";
 
 export interface Control {
   label: string;
@@ -21,20 +21,6 @@ export interface LayoutContext {
   hass: HomeAssistant;
   controls: Control[];
   call: (control: Control) => void;
-}
-
-/** The helper's Manual run time number entity, whose value labels the Run button. */
-export function manualRunTimeEntity(
-  hass: HomeAssistant,
-  deviceId: string | undefined,
-): string | undefined {
-  return findEntity(hass, deviceId, "manual_run_time");
-}
-
-function manualRunTime(hass: HomeAssistant, deviceId: string): number | undefined {
-  const id = manualRunTimeEntity(hass, deviceId);
-  const value = id ? Number(hass.states[id]?.state) : NaN;
-  return Number.isFinite(value) ? value : undefined;
 }
 
 export function controlsFor(
@@ -55,7 +41,7 @@ export function controlsFor(
     ];
   }
   if (view.value === "idle") {
-    const minutes = manualRunTime(hass, deviceId);
+    const minutes = attrNumber(view, "manual_run_time");
     return press(
       "run",
       minutes === undefined ? "Run" : `Run ${minutes} min`,

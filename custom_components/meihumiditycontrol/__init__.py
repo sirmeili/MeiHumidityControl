@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-PLATFORMS = ["button", "number", "sensor", "switch"]
+PLATFORMS = ["button", "sensor", "switch"]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -28,11 +28,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Start the helper's controller, then its entities."""
     from .controller import Controller
 
+    _remove_number_entities(hass, entry)
     controller = Controller(hass, entry)
     await controller.async_start()
     entry.runtime_data = controller
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+def _remove_number_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the number entities tuning had up to version 0.4.0.
+
+    Done at every start, not in a one-time migration: going back to 0.4.0 and
+    upgrading again would otherwise leave them behind as unavailable."""
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.domain == "number":
+            registry.async_remove(entity.entity_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
