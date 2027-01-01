@@ -576,9 +576,15 @@ test("on a wide screen the popup doesn't fill it", async ({ page }) => {
   expect(box.height).toBeLessThan(900);
 });
 
+interface Phone {
+  name: string;
+  screen: { width: number; height: number };
+  insets: Insets;
+}
+
 /** Phone screens with system bars: the status bar on top and the gesture bar
  * below, and in landscape a camera cutout and a button bar at the sides. */
-const PHONES: { name: string; screen: { width: number; height: number }; insets: Insets }[] = [
+const PHONES: Phone[] = [
   {
     name: "a phone",
     screen: { width: 390, height: 844 },
@@ -590,6 +596,14 @@ const PHONES: { name: string; screen: { width: number; height: number }; insets:
     insets: { top: 24, right: 48, bottom: 20, left: 40 },
   },
 ];
+
+/** Opens the popup on `phone`, with its insets set on the page. */
+async function openPopupOnPhone(page: Page, phone: Phone, helper: HelperOptions = {}) {
+  await page.setViewportSize(phone.screen);
+  const popup = await openPopup(page, helper);
+  await setSafeAreaInsets(page, phone.insets);
+  return popup;
+}
 
 /** What of the popup's content is under the system bars: the elements found
  * there, other than the popup's own background. */
@@ -613,11 +627,10 @@ async function contentUnderSystemBars(popup: Locator, insets: Insets): Promise<s
   }, insets);
 }
 
-for (const { name, screen, insets } of PHONES) {
+for (const phone of PHONES) {
+  const { name, screen, insets } = phone;
   test(`on ${name} the popup fills the screen with its content clear of the system bars`, async ({ page }) => {
-    await page.setViewportSize(screen);
-    const popup = await openPopup(page);
-    await setSafeAreaInsets(page, insets);
+    const popup = await openPopupOnPhone(page, phone);
     expect(await popup.boundingBox()).toEqual({ x: 0, y: 0, ...screen });
     const close = (await popup.getByRole("button", { name: "Close" }).boundingBox())!;
     expect(close.y).toBeGreaterThanOrEqual(insets.top);
@@ -631,11 +644,10 @@ const MANY_RUNS = Array.from({ length: 20 }, (_, i) =>
   logged("manual", (21 - i) * 60, (21 - i) * 60 - 20, "time_up", "Off: manual run time of 20 min is up", 61),
 );
 
-for (const { name, screen, insets } of PHONES) {
+for (const phone of PHONES) {
+  const { name, screen, insets } = phone;
   test(`on ${name} the popup's content stays clear of the system bars while scrolling`, async ({ page }) => {
-    await page.setViewportSize(screen);
-    const popup = await openPopup(page, { attributes: { run_log: MANY_RUNS } });
-    await setSafeAreaInsets(page, insets);
+    const popup = await openPopupOnPhone(page, phone, { attributes: { run_log: MANY_RUNS } });
     const lastRun = popup.getByRole("listitem").last();
     await page.mouse.move(screen.width / 2, screen.height / 2);
 
