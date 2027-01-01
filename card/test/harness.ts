@@ -25,6 +25,8 @@ export interface HelperOptions {
   /** Gives the device its Run, Stop and +15 min buttons, so the Gauge layout
    * shows controls. */
   buttons?: boolean;
+  /** Gives the device its Manual run time number entity, with this value. */
+  manualRunTime?: number;
   /** When the states were last updated; the real time by default. */
   now?: number;
 }
@@ -83,6 +85,11 @@ export function helperHass(options: HelperOptions = {}) {
       entities[id] = entity(id, key);
       states[id] = state(id, "unknown");
     }
+  }
+  if (options.manualRunTime !== undefined) {
+    const id = "number.bath_fan_manual_run_time";
+    entities[id] = entity(id, "manual_run_time");
+    states[id] = state(id, String(options.manualRunTime));
   }
   return {
     states,

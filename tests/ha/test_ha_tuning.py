@@ -1,9 +1,11 @@
-"""Seam 2: the tuning form under Configure, and what saving it does."""
+"""Seam 2: the tuning form under Configure, what saving it does, and the manual run
+time, which is a number entity instead."""
 
 from dataclasses import fields as dataclass_fields
 from typing import Any
 
 import pytest
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import entity_registry as er
@@ -23,7 +25,7 @@ from .conftest import (
     suggested,
 )
 
-# Every tuning value by the form's group: default, unit, minimum, maximum, step.
+# The form's tuning values by group: default, unit, minimum, maximum, step.
 SPEC = {
     "starting": {
         "fast_rise_rate": (0.8, "%/min", 0.1, 5, 0.05),
@@ -46,11 +48,9 @@ SPEC = {
         "give_up_after": (20, "min", 5, 240, 1),
         "must_drop_by": (2, "%", 0, 20, 0.5),
     },
-    "manual_runs": {
-        "manual_run_time": (20, "min", 1, 240, 1),
-    },
 }
 DEFAULTS = {name: spec[0] for group in SPEC.values() for name, spec in group.items()}
+MANUAL_RUN_TIME = "number.master_bath_manual_run_time"
 
 
 def form_groups(result) -> dict[str, dict]:
@@ -99,7 +99,7 @@ async def test_configure_offers_sensors_and_fan_and_tuning(hass: HomeAssistant) 
     assert result["menu_options"] == ["sensors_and_fan", "tuning"]
 
 
-async def test_the_tuning_form_shows_every_tuning_value_in_its_group(
+async def test_the_tuning_form_shows_every_tuning_value_but_the_manual_run_time(
     hass: HomeAssistant,
 ) -> None:
     entry = await add_idle_helper(hass)
@@ -112,7 +112,7 @@ async def test_the_tuning_form_shows_every_tuning_value_in_its_group(
         name: list(group) for name, group in SPEC.items()
     }
     assert shown(result) == DEFAULTS
-    assert set(shown(result)) == {field.name for field in dataclass_fields(Tuning)}
+    assert {*shown(result), "manual_run_time"} == {f.name for f in dataclass_fields(Tuning)}
     for name, group in groups.items():
         for key, selector in group.items():
             _, unit, minimum, maximum, step = SPEC[name][str(key)]
@@ -132,14 +132,14 @@ async def test_every_tuning_field_has_a_label_and_help_text_naming_its_default(
     group_of = {
         str(key): name for name, group in form_groups(result).items() for key in group
     }
-    for field in dataclass_fields(Tuning):
-        section = f"{step}.sections.{group_of[field.name]}"
+    for name in {f.name for f in dataclass_fields(Tuning)} - {"manual_run_time"}:
+        section = f"{step}.sections.{group_of[name]}"
         assert texts.get(f"{section}.name"), section
-        assert texts.get(f"{section}.data.{field.name}"), field.name
-        default, unit, *_ = SPEC[group_of[field.name]][field.name]
+        assert texts.get(f"{section}.data.{name}"), name
+        default, unit, *_ = SPEC[group_of[name]][name]
         amount = f"{default}%" if unit == "%" else f"{default} {unit}"
-        help_text = texts.get(f"{section}.data_description.{field.name}", "")
-        assert help_text.endswith(f". Default {amount}."), field.name
+        help_text = texts.get(f"{section}.data_description.{name}", "")
+        assert help_text.endswith(f". Default {amount}."), name
 
 
 async def test_a_saved_tuning_change_applies_at_the_next_evaluation(
@@ -246,18 +246,66 @@ async def test_tuning_is_not_offered_for_a_helper_that_is_not_running(
     assert result["reason"] == "not_running"
 
 
-async def test_the_status_carries_the_manual_run_time_for_the_cards_run_button(
+async def set_manual_run_time(hass: HomeAssistant, minutes: float) -> None:
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": MANUAL_RUN_TIME, "value": minutes},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+
+async def test_the_manual_run_time_is_the_only_number_entity(hass: HomeAssistant) -> None:
+    await add_idle_helper(hass)
+
+    assert hass.states.async_entity_ids("number") == [MANUAL_RUN_TIME]
+    state = hass.states.get(MANUAL_RUN_TIME)
+    assert float(state.state) == 20
+    assert state.attributes["unit_of_measurement"] == "min"
+    assert (state.attributes["min"], state.attributes["max"], state.attributes["step"]) == (
+        1, 240, 1
+    )
+    entity = er.async_get(hass).async_get(MANUAL_RUN_TIME)
+    assert entity.entity_category is EntityCategory.CONFIG
+
+
+async def test_changing_the_manual_run_time_changes_the_manual_run_in_progress(
+    hass: HomeAssistant, clock: Clock
+) -> None:
+    turn_off = async_mock_service(hass, "fan", "turn_off")
+    await add_idle_helper(hass)
+    await clock.advance(5)
+    hass.states.async_set("fan.bath_fan", "on")  # by hand
+    await clock.advance(15)
+    await set_manual_run_time(hass, 30)
+
+    await clock.advance(10)  # past the default 20 min
+    assert hass.states.get(STATUS).state == "manual"
+    assert turn_off == []
+
+    await clock.advance(6)
+    assert hass.states.get(STATUS).state == "idle"
+    assert len(turn_off) == 1
+
+
+async def test_the_form_and_the_manual_run_time_leave_each_other_alone(
     hass: HomeAssistant,
 ) -> None:
     entry = await add_idle_helper(hass)
-    assert hass.states.get(STATUS).attributes["manual_run_time"] == 20
+    await set_manual_run_time(hass, 35)
+    await save_tuning(hass, entry, hard_limit=70)
+    await set_manual_run_time(hass, 40)
 
-    await save_tuning(hass, entry, manual_run_time=35)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
 
-    assert hass.states.get(STATUS).attributes["manual_run_time"] == 35
+    assert float(hass.states.get(MANUAL_RUN_TIME).state) == 40
+    result = await open_configure(hass, entry, "tuning")
+    assert shown(result) == {**DEFAULTS, "hard_limit": 70}
 
 
-async def test_upgrading_keeps_saved_tuning_and_removes_only_the_number_entities(
+async def test_upgrading_keeps_saved_tuning_and_removes_the_form_values_number_entities(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
     """A helper from 0.4.0, which had a number entity for each tuning value."""
@@ -270,8 +318,13 @@ async def test_upgrading_keeps_saved_tuning_and_removes_only_the_number_entities
     )
     entry.add_to_hass(hass)
     key = f"{DOMAIN}.{entry.entry_id}.tuning"
-    saved = {**DEFAULTS, "hard_limit": 72.5, "manual_run_time": 35}
-    hass_storage[key] = {"version": 1, "minor_version": 1, "key": key, "data": saved}
+    saved = {**DEFAULTS, "hard_limit": 72.5}
+    hass_storage[key] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": key,
+        "data": {**saved, "manual_run_time": 35},
+    }
     entities = er.async_get(hass)
     for name in DEFAULTS:
         entities.async_get_or_create(
@@ -282,6 +335,7 @@ async def test_upgrading_keeps_saved_tuning_and_removes_only_the_number_entities
             domain, DOMAIN, f"{entry.entry_id}_{name}", config_entry=entry
         ).entity_id
         for domain, name in [
+            ("number", "manual_run_time"),
             ("sensor", "status"),
             ("sensor", "rate"),
             ("switch", "automatic_control"),
@@ -296,6 +350,7 @@ async def test_upgrading_keeps_saved_tuning_and_removes_only_the_number_entities
 
     left = er.async_entries_for_config_entry(entities, entry.entry_id)
     assert {entity.entity_id for entity in left} == others
-    assert hass.states.async_entity_ids("number") == []
+    [manual_run_time] = hass.states.async_entity_ids("number")
+    assert float(hass.states.get(manual_run_time).state) == 35
     result = await open_configure(hass, entry, "tuning")
     assert shown(result) == saved

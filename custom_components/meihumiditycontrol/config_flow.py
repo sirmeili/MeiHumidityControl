@@ -175,7 +175,7 @@ class HumidityControlOptionsFlow(OptionsFlowWithReload):
             return self.async_abort(reason="not_running")
         controller: Controller = self.config_entry.runtime_data
         if user_input is not None:
-            controller.set_tuning(tuning_from_form(user_input))
+            controller.set_tuning(tuning_from_form(controller.tuning, user_input))
             # Tuning has its own store: the options stay as they are, so the
             # helper isn't reloaded.
             return self.async_create_entry(data=dict(self.config_entry.options))

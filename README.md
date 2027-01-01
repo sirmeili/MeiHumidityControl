@@ -75,6 +75,7 @@ Each helper creates one device. For a helper named `Master Bath`:
 | `button.master_bath_run` | Starts a manual run for the manual run time |
 | `button.master_bath_extend` | Adds 15 minutes to the current run. Presses stack, and it does nothing while idle |
 | `button.master_bath_stop` | Ends the run and turns the fan off |
+| `number.master_bath_manual_run_time` | How long a manual run lasts (see [Tuning](#tuning)) |
 
 While Automatic control is off, Run and Extend are unavailable. Stop still works.
 
@@ -118,10 +119,10 @@ The Gauge layout's buttons only do their own thing.
 
 ## Tuning
 
-Change the tuning under [Configure](#change-the-settings) → **Tuning**. The form has the four groups below, and each field says what it does and its default. A change applies at the next evaluation. Saving doesn't end or restart a run in progress, but the new values decide when it ends. The defaults were tuned on real showers, so a new bathroom should work well without changes.
+Change the tuning under [Configure](#change-the-settings) → **Tuning**. The form has the three groups below, and each field says what it does and its default. A change applies at the next evaluation. Saving doesn't end or restart a run in progress, but the new values decide when it ends. The defaults were tuned on real showers, so a new bathroom should work well without changes.
 
 > [!WARNING]
-> Up to version 0.4.0, every tuning value was also a number entity (`number.<name>_…`). Those entities are gone, so automations, scripts and dashboards can no longer change tuning, and can only read the manual run time (an attribute of the Status sensor). Upgrading keeps your saved values and removes the entities.
+> Up to version 0.4.0, every tuning value was a number entity (`number.<name>_…`). Only the manual run time still is, so automations, scripts and dashboards can no longer read or change the others. Upgrading keeps your saved values and removes the other entities.
 
 Percentages are relative humidity points.
 
@@ -155,11 +156,9 @@ Percentages are relative humidity points.
 | Give up after (no shower) | 20 min | A run that isn't a shower run and has dropped less than "must drop by" after this long ends quietly. This is for open windows on a humid day. |
 | Must drop by | 2% | See "give up after". |
 
-**Manual runs**
+**Manual run time**
 
-| Setting | Default | What it does |
-| --- | --- | --- |
-| Manual run time | 20 min | How long a manual run lasts. At the first sign of a shower it becomes a shower run without waiting for this. If the room is humid when the time is up, the run becomes a humid or shower run instead of stopping. |
+How long a manual run lasts, 20 min by default. This one is a number entity on the device page instead of a form field, so you can also change it from a dashboard or an automation. At the first sign of a shower, a manual run becomes a shower run without waiting for this. If the room is humid when the time is up, the run becomes a humid or shower run instead of stopping.
 
 A shower counts as ended once humidity is 2% below the peak. If humidity then climbs 2.5% or more above its lowest since, that's a second shower. The run carries on, judged by the new shower: its peak, the minimum run time and the alert clock start again, and a run that was not clearing goes back to `shower`. The overall cap still counts from when the fan came on. The 2% and 2.5% are fixed, not settings.
 
@@ -187,7 +186,6 @@ Other attributes:
 - `start_humidity`, `peak_humidity` (the latest shower's peak) and `reference_humidity`.
 - `stop_target`: the humidity at which the room counts as back to the reference, which is the reference plus "above reference to stop". A run can also end above it, once humidity has settled. It is empty when there is no run, during a manual run, and while there is no usable reference (none configured, unavailable or paused).
 - `alert_sent`, `not_clearing_at` (when the run went not clearing) and `shower_run`.
-- `manual_run_time`: how many minutes a manual run lasts, for the card's Run button.
 - `last_decision`: one sentence on why the fan did what it did, such as "Off: back within 5% of the bedroom".
 - `run_log`: the runs and hands-off stretches that ended in the last 24 hours, oldest first, for the history popup. Each run has its `kind` (`shower`, `humid` or `manual`), `start`, `end`, `peak` (the highest humidity of the whole run), `end_reason` (`settled`, `back_to_reference`, `not_helping`, `not_clear_in_time`, `time_up`, `extra_time_up`, `overall_cap`, `stopped`, `turned_off_by_hand`, `hands_off`, `became_humid` or `became_shower`), the `decision` that ended it and `not_clearing_at` (set only if the run was not clearing when it ended). A hands-off stretch has `kind` `hands_off` and only a `start` and `end`; while still hands off its `end` is empty. It survives restarts and isn't recorded in Home Assistant's history.
 

@@ -1,8 +1,9 @@
-"""The tuning form under Configure: every tuning value, in collapsible groups."""
+"""The tuning form under Configure: the tuning values in collapsible groups. The manual
+run time isn't among them: it is a number entity (ADR 0002)."""
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 import voluptuous as vol
@@ -61,9 +62,6 @@ TUNING_GROUPS = {
         TuningField("give_up_after", UnitOfTime.MINUTES, 5, 240, 1),
         TuningField("must_drop_by", PERCENTAGE, 0, 20, 0.5),
     ],
-    "manual_runs": [
-        TuningField("manual_run_time", UnitOfTime.MINUTES, 1, 240, 1),
-    ],
 }
 
 TUNING_SCHEMA = vol.Schema(
@@ -86,6 +84,7 @@ def form_values(tuning: Tuning) -> dict[str, dict[str, float]]:
     }
 
 
-def tuning_from_form(user_input: dict[str, dict[str, Any]]) -> Tuning:
-    """The tuning a submitted form asks for."""
-    return Tuning(**{key: value for group in user_input.values() for key, value in group.items()})
+def tuning_from_form(tuning: Tuning, user_input: dict[str, dict[str, Any]]) -> Tuning:
+    """`tuning` with the values of a submitted form."""
+    values = {key: value for group in user_input.values() for key, value in group.items()}
+    return replace(tuning, **values)

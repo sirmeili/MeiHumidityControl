@@ -121,7 +121,7 @@ class Controller:
         return self._tuning
 
     def set_tuning(self, tuning: Tuning) -> None:
-        """The tuning form was saved: save the values and evaluate with them at once."""
+        """The tuning form or the manual run time changed: save the values and evaluate with them at once."""
         self._tuning = tuning
         self._track(self._tuning_store.async_save(asdict(tuning)))
         self._step(TuningChanged())

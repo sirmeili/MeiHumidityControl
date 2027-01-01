@@ -111,16 +111,6 @@
               "give_up_after": "A run without a shower ends quietly after this long if humidity has barely dropped, such as with a window open on a humid day. Default 20 min.",
               "must_drop_by": "How much humidity must have dropped by the \"Give up after\" time for the run to go on. Default 2%."
             }
-          },
-          "manual_runs": {
-            "name": "Manual runs",
-            "description": "When you turn the fan on yourself, or press Run.",
-            "data": {
-              "manual_run_time": "Manual run time"
-            },
-            "data_description": {
-              "manual_run_time": "How long a manual run lasts. If there is a sign of a shower, or the room is humid when the time is up, the fan keeps running. Default 20 min."
-            }
           }
         }
       }
@@ -164,6 +154,11 @@
       },
       "rate": {
         "name": "Humidity rate"
+      }
+    },
+    "number": {
+      "manual_run_time": {
+        "name": "Manual run time"
       }
     }
   }
