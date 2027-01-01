@@ -6,6 +6,7 @@ import pytest
 
 from custom_components.meihumiditycontrol.core import (
     Alert,
+    Config,
     ExtendPressed,
     FanOff,
     FanOn,
@@ -53,6 +54,18 @@ def test_a_shower_run_not_clear_after_alert_after_the_shower_goes_not_clearing_a
     assert room.status.value == "not_clearing"
     assert room.status.attributes["alert_sent"] is True
     assert not room.times_of(FanOff)
+
+
+def test_a_not_clearing_run_with_a_live_reference_keeps_its_stop_target():
+    room = Bathroom(config=Config(has_reference=True, reference_name="the bedroom"))
+    room.reference(55)
+    room.humidity(60)
+    room.play(10, 60)
+    shower_then_plateau(room)
+    room.play(46, 82)
+
+    assert room.status.value == "not_clearing"
+    assert room.status.attributes["stop_target"] == 60
 
 
 def test_the_alert_clock_waits_for_the_shower_to_end():

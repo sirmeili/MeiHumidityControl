@@ -387,7 +387,7 @@ const lineStyles = i$3 `
 `;
 
 // The gauge layout: the bathroom's humidity on a bar against the reference and
-// where the run stops, with the controls for the current state at the bottom.
+// the level the room is clear at, with the controls for the current state at the bottom.
 function num(value) {
     return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
@@ -475,7 +475,7 @@ function renderGauge(names, view, ctx) {
         </div>
         <div class="legend">
           <span>${mark === undefined ? "" : `${markShort} ${pct(mark)}`}</span>
-          <span class="off">${stop === undefined ? "" : `Off at ${pct(stop)}`}</span>
+          <span class="stop">${stop === undefined ? "" : `Clear at ${pct(stop)}`}</span>
         </div>
       </div>
       ${ctx.controls.length
@@ -500,7 +500,7 @@ function barLabel(humidity, mark, markLabel, stop) {
     if (mark !== undefined)
         parts.push(`${markLabel} ${pct(mark)}`);
     if (stop !== undefined)
-        parts.push(`off at ${pct(stop)}`);
+        parts.push(`clear at ${pct(stop)}`);
     return parts.join(", ");
 }
 const gaugeStyles = i$3 `
@@ -619,7 +619,7 @@ const gaugeStyles = i$3 `
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .legend .off {
+  .legend .stop {
     color: var(--success-color, #43a047);
   }
   :host([greyed]) .body,
@@ -957,7 +957,7 @@ class MeiHumidityControlGraph extends i {
           <span class="keys">
             ${this.names.reference ? b `<span class="key-reference">— ${this.names.reference}</span>` : A}
             ${stop !== undefined
-            ? b `<span class="key-stop">- - stop at ${Math.round(stop)}%</span>`
+            ? b `<span class="key-stop">- - clear at ${Math.round(stop)}%</span>`
             : A}
           </span>
           <span>now</span>
@@ -1693,7 +1693,7 @@ class MeiHumidityControlHistory extends i {
             ? b `<span class="key-reference">— ${names.reference} (reference)</span>`
             : A}
         ${stop !== undefined
-            ? b `<span class="key-stop">- - stop at ${Math.round(stop)}%</span>`
+            ? b `<span class="key-stop">- - clear at ${Math.round(stop)}%</span>`
             : A}
       </div>
       <h3>Runs in the last ${HISTORY_HOURS} hours</h3>

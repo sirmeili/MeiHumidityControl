@@ -95,7 +95,7 @@ test("the popup adds live readings while it is open", async ({ page }) => {
   expect(after).toMatch(/ L1000\.0,[\d.]+ H1000\.0$/);
 });
 
-/** A shower run that started 18 minutes ago, stopping at 62%, peak 86%. */
+/** A shower run that started 18 minutes ago, clear at 62%, peak 86%. */
 const SHOWER_RUN: HelperOptions = {
   status: "shower",
   attributes: {
@@ -132,7 +132,18 @@ test("the running run's stop line is drawn from its start", async ({ page }) => 
   const stop = popup.locator("svg line.stop");
   await expect(stop).toHaveCount(1);
   expect(Number(await stop.getAttribute("x1"))).toBeCloseTo(987.5, 1);
-  await expect(popup.getByText("stop at 62%")).toBeVisible();
+  await expect(popup.getByText("clear at 62%")).toBeVisible();
+});
+
+test("a running run with no stop target has no stop line or key", async ({ page }) => {
+  const popup = await openPopup(page, {
+    ...SHOWER_RUN,
+    attributes: { ...SHOWER_RUN.attributes, stop_target: null },
+  });
+  await expect(popup.locator("svg rect.run")).toHaveCount(1);
+  await expect(popup.locator("svg line.stop")).toHaveCount(0);
+  await expect(popup.locator(".key-stop")).toHaveCount(0);
+  await expect(popup).not.toContainText(/clear at|stop at|off at/i);
 });
 
 test("the run list shows the running run: running, minutes so far and peak", async ({ page }) => {

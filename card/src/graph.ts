@@ -125,7 +125,7 @@ class MeiHumidityControlGraph extends LitElement {
           <span class="keys">
             ${this.names.reference ? html`<span class="key-reference">— ${this.names.reference}</span>` : nothing}
             ${stop !== undefined
-              ? html`<span class="key-stop">- - stop at ${Math.round(stop)}%</span>`
+              ? html`<span class="key-stop">- - clear at ${Math.round(stop)}%</span>`
               : nothing}
           </span>
           <span>now</span>

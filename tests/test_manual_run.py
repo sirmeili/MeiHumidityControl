@@ -39,6 +39,19 @@ def test_a_fan_turned_on_by_hand_starts_a_manual_run():
     assert room.status.attributes["fan_on_at"] == room.now
 
 
+def test_a_manual_run_has_no_stop_target_even_with_a_live_reference():
+    room = Bathroom(config=BEDROOM)
+    room.reference(45)
+    room.humidity(50)
+    room.play(10, 50)
+    room.fan_turned_on()
+    room.play(5, 50)
+
+    assert room.status.value == "manual"
+    assert room.status.attributes["reference_humidity"] == 45
+    assert room.status.attributes["stop_target"] is None
+
+
 def test_the_helpers_own_turn_on_never_starts_a_manual_run():
     room = dry_room()
     room.fan_echo()  # the fan was off; the helper switched it off: no run

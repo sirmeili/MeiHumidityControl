@@ -24,7 +24,7 @@ test("the gauge bar's screen-reader label uses the reference name", async ({ pag
   );
   await expect(card.locator(".bar")).toHaveAttribute(
     "aria-label",
-    "Humidity 59%, Bed 55%, off at 58%",
+    "Humidity 59%, Bed 55%, clear at 58%",
   );
 });
 
@@ -88,6 +88,7 @@ test.describe("with no reference sensor, during a run", () => {
       attributes: {
         reference_sensor: null,
         reference_humidity: null,
+        stop_target: null,
         peak_humidity: 85,
         started_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
       },
@@ -98,7 +99,7 @@ test.describe("with no reference sensor, during a run", () => {
     await expect(card.locator(".note")).toHaveText("peak 85%");
     await expect(card.locator(".bar")).toHaveAttribute(
       "aria-label",
-      "Humidity 59%, peak 85%, off at 58%",
+      "Humidity 59%, peak 85%",
     );
   });
 

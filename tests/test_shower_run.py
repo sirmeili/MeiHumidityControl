@@ -481,10 +481,11 @@ def test_the_status_carries_the_current_humidity():
     assert room.status.attributes["humidity"] is None
 
 
-def test_without_a_reference_the_stop_target_is_the_drop_from_peak():
+def test_without_a_reference_there_is_no_stop_target():
     room = settled_room()
     room.play(13, ramp(60, 2, top=85))
 
-    assert room.status.attributes["stop_target"] == 80
+    assert room.status.value == "shower"
+    assert room.status.attributes["stop_target"] is None
     assert room.status.attributes["reference_humidity"] is None
     assert room.status.attributes["last_decision"].startswith("On: humidity rising")

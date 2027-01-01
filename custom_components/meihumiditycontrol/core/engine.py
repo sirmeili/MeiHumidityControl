@@ -814,12 +814,10 @@ def _status(s: State, now: datetime, rate, tuning: Tuning, config: Config) -> St
     def at(ts):
         return None if ts is None else datetime.fromtimestamp(ts, tz=now.tzinfo)
 
-    if run is None or run.peak_humidity is None:
-        stop_target = None
-    elif reference is not None:
+    # Only where back to the reference can end the run: a manual run ends on time.
+    stop_target = None
+    if run is not None and run.kind is not RunKind.MANUAL and reference is not None:
         stop_target = reference + tuning.above_reference_to_stop
-    else:
-        stop_target = run.peak_humidity - tuning.drop_from_peak
 
     attributes = {
         "reason": run.reason if run else None,

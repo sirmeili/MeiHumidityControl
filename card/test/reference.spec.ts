@@ -36,7 +36,7 @@ test.describe("gauge layout", () => {
     const card = await mountCard(page, gauge, helperHass({ referenceFriendlyName: "Bedroom humidity" }));
     await expect(card.locator(".bar")).toHaveAttribute(
       "aria-label",
-      "Humidity 59%, Bedroom 55%, off at 58%",
+      "Humidity 59%, Bedroom 55%, clear at 58%",
     );
   });
 
@@ -52,6 +52,7 @@ test.describe("gauge layout", () => {
         attributes: {
           reference_sensor: null,
           reference_humidity: null,
+          stop_target: null,
           peak_humidity: 85,
           started_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
         },
@@ -71,7 +72,7 @@ test.describe("gauge layout", () => {
       const card = await mountCard(page, gauge, noReference());
       await expect(card.locator(".bar")).toHaveAttribute(
         "aria-label",
-        "Humidity 59%, peak 85%, off at 58%",
+        "Humidity 59%, peak 85%",
       );
     });
   });

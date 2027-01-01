@@ -1,5 +1,5 @@
 // The gauge layout: the bathroom's humidity on a bar against the reference and
-// where the run stops, with the controls for the current state at the bottom.
+// the level the room is clear at, with the controls for the current state at the bottom.
 
 import { css, html, nothing, type TemplateResult } from "lit";
 
@@ -96,7 +96,7 @@ export function renderGauge(names: CardNames, view: StatusView, ctx: LayoutConte
         </div>
         <div class="legend">
           <span>${mark === undefined ? "" : `${markShort} ${pct(mark)}`}</span>
-          <span class="off">${stop === undefined ? "" : `Off at ${pct(stop)}`}</span>
+          <span class="stop">${stop === undefined ? "" : `Clear at ${pct(stop)}`}</span>
         </div>
       </div>
       ${ctx.controls.length
@@ -127,7 +127,7 @@ function barLabel(
 ): string {
   const parts = [humidity === undefined ? "Humidity unknown" : `Humidity ${pct(humidity)}`];
   if (mark !== undefined) parts.push(`${markLabel} ${pct(mark)}`);
-  if (stop !== undefined) parts.push(`off at ${pct(stop)}`);
+  if (stop !== undefined) parts.push(`clear at ${pct(stop)}`);
   return parts.join(", ");
 }
 
@@ -247,7 +247,7 @@ export const gaugeStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .legend .off {
+  .legend .stop {
     color: var(--success-color, #43a047);
   }
   :host([greyed]) .body,
